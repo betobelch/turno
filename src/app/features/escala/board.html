@@ -1,0 +1,394 @@
+<div class="head">
+  <h1>
+    <span class="sr-only">{{ t('title.board') }}: </span>{{ heading() }}
+  </h1>
+  <div class="steps">
+    <button
+      type="button"
+      class="btn btn--icon"
+      [attr.aria-label]="t(query().view === 'month' ? 'board.previousMonth' : 'board.previousWeek')"
+      (click)="step(-1)"
+    >
+      <tn-icon name="chevron-left" />
+    </button>
+    <button type="button" class="btn" (click)="goToday()">{{ t('board.today') }}</button>
+    <button
+      type="button"
+      class="btn btn--icon"
+      [attr.aria-label]="t(query().view === 'month' ? 'board.nextMonth' : 'board.nextWeek')"
+      (click)="step(1)"
+    >
+      <tn-icon name="chevron-right" />
+    </button>
+  </div>
+  <div class="segmented" role="group" [attr.aria-label]="t('board.view')">
+    <button
+      type="button"
+      [attr.aria-pressed]="query().view === 'week'"
+      (click)="patch({ view: 'week' })"
+    >
+      {{ t('board.week') }}
+    </button>
+    <button
+      type="button"
+      [attr.aria-pressed]="query().view === 'month'"
+      (click)="patch({ view: 'month' })"
+    >
+      {{ t('board.month') }}
+    </button>
+  </div>
+  @if (query().view === 'week' && store.status() === 'ready') {
+    <span class="status" [attr.data-status]="store.boardStatus()">
+      {{ i18n.of('status', store.boardStatus()) }}
+    </span>
+  }
+
+  <div class="right">
+    <span class="save" role="status">
+      @if (store.saveFailed()) {
+        <span class="failed">
+          <tn-icon name="wifi-off" [size]="16" />{{
+            i18n.plural('board.unsaved', store.pendingSaves())
+          }}
+        </span>
+        <button type="button" class="btn btn--small" (click)="store.flush()">
+          {{ t('common.retry') }}
+        </button>
+      } @else if (store.saving()) {
+        <span class="soft">{{ t('board.saving') }}</span>
+      }
+    </span>
+    <button
+      type="button"
+      class="btn btn--icon"
+      [attr.aria-label]="t('board.undo')"
+      [disabled]="!store.canUndo()"
+      (click)="undo()"
+    >
+      <tn-icon name="undo-2" />
+    </button>
+    <button
+      type="button"
+      class="btn btn--icon"
+      [attr.aria-label]="t('board.redo')"
+      [disabled]="!store.canRedo()"
+      (click)="redo()"
+    >
+      <tn-icon name="redo-2" />
+    </button>
+    <button
+      type="button"
+      class="btn"
+      [class.has-issues]="store.violations().length"
+      [attr.aria-expanded]="issuesOpen()"
+      (click)="issuesOpen.set(!issuesOpen())"
+    >
+      <tn-icon name="triangle-alert" />{{ t('issues.title') }}
+      <span class="mono">{{ store.violations().length }}</span>
+    </button>
+    @if (query().view === 'week') {
+      <a
+        class="btn btn--icon"
+        routerLink="/relatorios/quadro"
+        [queryParams]="{
+          unidade: query().unitId,
+          setor: query().sectorId || null,
+          data: query().date,
+        }"
+        [attr.aria-label]="t('board.print')"
+      >
+        <tn-icon name="printer" />
+      </a>
+      @if (store.sectorsIn('draft').length) {
+        <button
+          type="button"
+          class="btn btn--primary"
+          [disabled]="store.status() !== 'ready'"
+          (click)="publish()"
+        >
+          <tn-icon name="send" />{{ t('publish.confirm') }}
+        </button>
+      } @else if (store.sectorsIn('published').length) {
+        <button type="button" class="btn" (click)="close()">
+          <tn-icon name="lock" />{{ t('close.confirm') }}
+        </button>
+      }
+    }
+  </div>
+</div>
+
+<div class="filters">
+  @if (!session.user()?.sectorId) {
+    <label>
+      {{ t('rules.unit') }}
+      <select
+        class="input"
+        (change)="patch({ unitId: $any($event.target).value, sectorId: '', role: '' })"
+      >
+        @for (unit of catalog.units(); track unit.id) {
+          <option [value]="unit.id" [selected]="unit.id === query().unitId">{{ unit.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      {{ t('employees.sector') }}
+      <select class="input" (change)="patch({ sectorId: $any($event.target).value, role: '' })">
+        <option value="">{{ t('common.all') }}</option>
+        @for (sector of unitSectors(); track sector.id) {
+          <option [value]="sector.id" [selected]="sector.id === query().sectorId">
+            {{ sector.name }}
+          </option>
+        }
+      </select>
+    </label>
+  }
+  <label>
+    {{ t('employees.role') }}
+    <select class="input" (change)="patch({ role: $any($event.target).value })">
+      <option value="">{{ t('common.all') }}</option>
+      @for (role of store.roles(); track role) {
+        <option [value]="role" [selected]="role === query().role">{{ role }}</option>
+      }
+    </select>
+  </label>
+  <label>
+    {{ t('board.skill') }}
+    <select class="input" (change)="patch({ skillId: $any($event.target).value })">
+      <option value="">{{ t('board.anySkill') }}</option>
+      @for (skill of catalog.skills(); track skill.id) {
+        <option [value]="skill.id" [selected]="skill.id === query().skillId">
+          {{ skill.name }}
+        </option>
+      }
+    </select>
+  </label>
+</div>
+
+@if (store.status() === 'failed') {
+  <tn-load-state [failed]="true" (retry)="store.reload()" />
+} @else {
+  <div class="work" cdkDropList [cdkDropListSortingDisabled]="true">
+    <div class="tray" role="group" [attr.aria-label]="t('board.tray')">
+      @for (shift of catalog.shifts(); track shift.id) {
+        <button
+          type="button"
+          class="tray-piece"
+          cdkDrag
+          [cdkDragStartDelay]="{ touch: 220, mouse: 0 }"
+          [attr.aria-pressed]="held()?.shiftId === shift.id && !held()?.origin"
+          [attr.aria-label]="t('board.pick', { shift: shift.name })"
+          (cdkDragStarted)="grabNew(shift.id)"
+          (cdkDragMoved)="onDragMove($event)"
+          (cdkDragEnded)="onDragEnd()"
+          (click)="pickNew(shift.id)"
+        >
+          <tn-magnet [shift]="shift" />
+          <tn-drag-preview *cdkDragPreview [shift]="shift" [hint]="hint()" [verdict]="verdict()" />
+        </button>
+      }
+      <label class="post">
+        {{ t('board.post') }}
+        <select class="input" (change)="postId.set($any($event.target).value)">
+          <option value="">{{ t('board.usualPost') }}</option>
+          @for (post of store.posts(); track post.id) {
+            <option [value]="post.id">{{ post.name }}</option>
+          }
+        </select>
+      </label>
+      <span class="tray-actions">
+        @if (query().view === 'week') {
+          <button type="button" class="btn btn--quiet btn--small" (click)="copyWeek()">
+            <tn-icon name="copy" [size]="16" />{{ t('board.copyWeek') }}
+          </button>
+        }
+        <button type="button" class="btn btn--quiet btn--small" (click)="openPattern()">
+          <tn-icon name="repeat" [size]="16" />{{ t('pattern.title') }}
+        </button>
+        <button type="button" class="btn btn--quiet btn--small" (click)="openShortcuts()">
+          <tn-icon name="keyboard" [size]="16" />{{ t('keys.title') }}
+        </button>
+      </span>
+    </div>
+
+    @if (held() && !dragging()) {
+      <p class="strip" [attr.data-verdict]="verdict()">
+        <strong>{{ t('board.holding', { shift: heldShift()?.name ?? '' }) }}</strong>
+        <span>{{ hint() || t('board.holdingHint') }}</span>
+        <button type="button" class="btn btn--small" (click)="release()">
+          {{ t('common.cancel') }}
+        </button>
+      </p>
+    } @else if (selection().size) {
+      <div class="strip">
+        <strong>{{ i18n.plural('board.selected', selection().size) }}</strong>
+        @for (shift of catalog.shifts(); track shift.id) {
+          <button type="button" class="btn btn--small" (click)="fillSelected(shift.id)">
+            {{ t('board.fill', { shift: shift.name }) }}
+          </button>
+        }
+        <button
+          type="button"
+          class="btn btn--small btn--danger"
+          (click)="removeSelected(selection())"
+        >
+          {{ t('board.removeShifts') }}
+        </button>
+      </div>
+    } @else if (people().size) {
+      <p class="strip">
+        <strong>{{ i18n.plural('board.peopleSelected', people().size) }}</strong>
+        <span>{{ t('board.peopleHint') }}</span>
+        <button type="button" class="btn btn--small" (click)="toggleEveryone()">
+          {{ t(allPeople() ? 'board.clearSelection' : 'board.selectAll') }}
+        </button>
+      </p>
+    }
+
+    <div class="body" [class.with-panel]="issuesOpen()">
+      <div class="scroll" cdkScrollable [class.stale]="store.status() === 'loading'">
+        <table
+          #grid
+          role="grid"
+          tabindex="-1"
+          aria-multiselectable="true"
+          [class.month]="query().view === 'month'"
+          [attr.aria-label]="t('board.gridLabel', { period: heading() })"
+          [attr.aria-busy]="store.status() === 'loading'"
+          (click)="onGridClick($event)"
+          (keydown)="onGridKey($event)"
+        >
+          <thead>
+            <tr>
+              <th scope="col" class="corner">
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    [checked]="allPeople()"
+                    [indeterminate]="people().size > 0 && !allPeople()"
+                    [attr.aria-label]="t('board.selectAll')"
+                    (change)="toggleEveryone()"
+                  />
+                  {{ i18n.plural('needs.people', store.rows().length) }}
+                </label>
+              </th>
+              @for (day of store.days(); track day.date) {
+                <th
+                  scope="col"
+                  [class.today]="day.today"
+                  [class.weekend]="day.weekend"
+                  [attr.aria-label]="i18n.date(day.date, 'full')"
+                >
+                  <span class="weekday">{{ i18n.date(day.date, 'weekdayShort') }}</span>
+                  <span class="mono">{{
+                    query().view === 'month' ? day.date.slice(8) : i18n.date(day.date, 'dayMonth')
+                  }}</span>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of store.rows(); track row.employee.id; let r = $index) {
+              <tr>
+                <th scope="row">
+                  <label class="check person">
+                    <input
+                      type="checkbox"
+                      [checked]="people().has(row.employee.id)"
+                      (change)="togglePerson(row.employee.id)"
+                    />
+                    <span>
+                      <span class="name">{{ row.employee.name }}</span>
+                      <span class="meta">
+                        {{ row.employee.role }}
+                        <span
+                          class="mono"
+                          [class.over]="
+                            query().view === 'week' && row.minutes > row.employee.weeklyHours * 60
+                          "
+                          >{{ i18n.hours(row.minutes)
+                          }}{{
+                            query().view === 'week' ? '/' + row.employee.weeklyHours + 'h' : ''
+                          }}</span
+                        >
+                      </span>
+                    </span>
+                  </label>
+                </th>
+                @for (cell of row.cells; track cell.date; let c = $index) {
+                  <td
+                    tn-board-cell
+                    [cell]="cell"
+                    [personName]="row.employee.name"
+                    [compact]="query().view === 'month'"
+                    [active]="cell.key === activeKey()"
+                    [selected]="selection().has(cell.key)"
+                    [weekend]="store.days()[c]?.weekend ?? false"
+                    [today]="store.days()[c]?.today ?? false"
+                    [check]="checks()?.get(cell.key)"
+                    [targeted]="target() === cell.key"
+                    [placedId]="placedId()"
+                    [liftedId]="held()?.copy ? null : (held()?.origin?.id ?? null)"
+                    [hint]="hint()"
+                    [verdict]="verdict()"
+                    (grab)="grabPlaced($event)"
+                    (moved)="onDragMove($event)"
+                    (dropped)="onDragEnd()"
+                  ></td>
+                }
+              </tr>
+            } @empty {
+              <tr>
+                <td class="empty" [attr.colspan]="store.days().length + 1">
+                  {{ t('board.nobody') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">
+                {{ t('catalog.needs') }}
+                <span class="meta">{{ t('coverage.legend') }}</span>
+              </th>
+              @for (day of store.days(); track day.date) {
+                <td
+                  tn-coverage-cell
+                  [coverage]="day.coverage"
+                  [compact]="query().view === 'month'"
+                ></td>
+              }
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      @if (issuesOpen()) {
+        <tn-issues-panel
+          [violations]="store.violations()"
+          [days]="store.days()"
+          (go)="goToIssue($event)"
+          (goDay)="goToDay($event)"
+          (closed)="issuesOpen.set(false)"
+        />
+      }
+    </div>
+  </div>
+}
+
+@if (editorOrigin(); as origin) {
+  <ng-template
+    cdkConnectedOverlay
+    [cdkConnectedOverlayOrigin]="origin"
+    [cdkConnectedOverlayOpen]="editingCell() !== null"
+    [cdkConnectedOverlayPositions]="editorPositions"
+    [cdkConnectedOverlayPush]="true"
+    [cdkConnectedOverlayViewportMargin]="8"
+    [cdkConnectedOverlayHasBackdrop]="true"
+    cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+    (backdropClick)="closeEditor()"
+    (detach)="closeEditor()"
+  >
+    @if (editingCell(); as cell) {
+      <tn-cell-editor [cell]="cell" (choose)="chooseInEditor($event)" (remove)="removeInEditor()" />
+    }
+  </ng-template>
+}

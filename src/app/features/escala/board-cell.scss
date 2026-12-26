@@ -1,0 +1,130 @@
+:host {
+  position: relative;
+  height: 3.375rem;
+  padding: 0.25rem;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+:host(.weekend) {
+  background: color-mix(in srgb, var(--surface), var(--board) 65%);
+}
+
+:host(.compact) {
+  height: 2.25rem;
+  padding: 0.1875rem 0.125rem;
+}
+
+:host(.unavailable) {
+  background: repeating-linear-gradient(-45deg, var(--surface) 0 5px, var(--line) 5px 6.5px);
+}
+
+:host(.locked) {
+  cursor: default;
+}
+
+:host(:hover:not(.locked)) {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+:host(.selected) {
+  background-color: var(--pen-soft);
+  box-shadow: inset 0 0 0 2px var(--pen);
+}
+
+:host(.issue-block) {
+  box-shadow: inset 0 0 0 2px var(--block);
+}
+
+:host(.issue-warn) {
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
+
+:host(:focus-visible) {
+  z-index: 1;
+  outline: 3px solid var(--pen);
+  outline-offset: -3px;
+}
+
+// Com um ímã na mão, o quadro mostra onde ele não cabe.
+:host(.refuses) {
+  background: color-mix(in srgb, var(--surface), var(--block-soft) 80%);
+}
+
+:host([data-target]) {
+  outline: 3px solid var(--tone);
+  outline-offset: -3px;
+  --tone: var(--ok);
+}
+
+:host([data-target='ok']) {
+  background: var(--ok-soft);
+}
+
+:host([data-target='warn']) {
+  background: var(--warn-soft);
+  --tone: var(--warn);
+}
+
+:host([data-target='block']) {
+  background: var(--block-soft);
+  --tone: var(--block);
+}
+
+.piece {
+  touch-action: manipulation;
+  cursor: grab;
+
+  & + & {
+    margin-top: 2px;
+  }
+}
+
+.locked .piece,
+:host(.locked) .piece {
+  cursor: default;
+}
+
+.cdk-drag-placeholder,
+.lifted {
+  opacity: 0.4;
+}
+
+.snap {
+  animation: snap 260ms var(--ease);
+}
+
+@keyframes snap {
+  from {
+    transform: scale(1.12) translateY(-5px);
+    filter: drop-shadow(0 6px 6px rgb(32 33 36 / 30%));
+  }
+  60% {
+    transform: scale(0.97);
+  }
+}
+
+.flag {
+  position: absolute;
+  right: 0.1875rem;
+  bottom: 0.1875rem;
+  display: flex;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--block);
+  pointer-events: none;
+
+  &[data-level='warn'] {
+    color: var(--warn);
+  }
+}
+
+:host(.compact) .flag {
+  right: 0;
+  bottom: 0;
+  padding: 1px;
+}

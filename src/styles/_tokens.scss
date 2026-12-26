@@ -27,20 +27,25 @@
   --ok: light-dark(#3f6130, #a9cb93);
   --ok-soft: light-dark(#e6eedf, #2a3625);
 
-  // Ímãs: a mesma peça nos dois temas, sempre com texto grafite.
+  // Ímãs: a mesma peça nos dois temas, sempre com texto grafite. Os quatro primeiros seguem
+  // distintos em simulação de daltonismo (tools/verificar-cores.mjs).
   --magnet-ink: #202124;
-  --mustard: #f2dc9b;
-  --mustard-edge: #a87a08;
-  --terracotta: #efbfa5;
-  --terracotta-edge: #a84a22;
-  --slate: #b4c5d8;
-  --slate-edge: #34516f;
-  --moss: #cdd8b3;
-  --moss-edge: #56692c;
+  --mustard: #f0d071;
+  --mustard-edge: #c38a26;
+  --terracotta: #ea976b;
+  --terracotta-edge: #b0532f;
+  --slate: #8bb1cf;
+  --slate-edge: #355b7e;
+  --moss: #d9ecc3;
+  --moss-edge: #3f4813;
   --plum: #dcc3dc;
   --plum-edge: #74406f;
   --teal: #b0d9d5;
   --teal-edge: #1f6b66;
+
+  // Séries do gráfico de horas.
+  --chart-day: light-dark(#b07f0a, #b5850f);
+  --chart-night: light-dark(#3f78bd, #5b8cc4);
 
   --radius: 4px;
   --radius-lg: 6px;

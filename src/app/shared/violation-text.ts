@@ -16,6 +16,7 @@ export class ViolationText {
     return t(`rule.${v.rule}.message`, {
       actual: measure(v.actual),
       limit: measure(v.limit),
+      day: day(v.date),
       other: day(v.otherDate ?? v.date),
       skills: (v.missingSkillIds ?? [])
         .map((id) => this.catalog.skillById().get(id)?.name ?? '?')

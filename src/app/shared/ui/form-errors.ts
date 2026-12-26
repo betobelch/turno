@@ -21,6 +21,13 @@ export function errorMessage(i18n: I18n, errors: ValidationErrors): string {
       return i18n.t('error.breakTooLong');
     case 'dateOrder':
       return i18n.t('error.dateOrder');
+    case 'dateRange': {
+      const { from, to } = detail as unknown as { from: string; to: string };
+      return i18n.t('error.dateRange', {
+        from: i18n.date(from, 'dayMonth'),
+        to: i18n.date(to, 'dayMonth'),
+      });
+    }
     case 'periodOverlap':
       return i18n.t('error.periodOverlap');
     case 'emptySelection':

@@ -41,6 +41,11 @@ export const endsAfterStart: ValidatorFn = (control) => {
   return from && control.value && control.value < from ? { dateOrder: true } : null;
 };
 
+export function dateBetween(min: string, max: string): ValidatorFn {
+  return ({ value }) =>
+    value && (value < min || value > max) ? { dateRange: { from: min, to: max } } : null;
+}
+
 interface PeriodValue {
   from: string;
   to: string;

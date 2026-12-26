@@ -27,6 +27,7 @@ h3 {
 }
 
 h1 {
+  font-weight: 800;
   font-size: 1.625rem;
 }
 
@@ -146,6 +147,10 @@ textarea {
     vertical-align: middle;
   }
 
+  th.num {
+    font-family: inherit;
+  }
+
   tbody tr:last-child > * {
     border-bottom: 0;
   }
@@ -175,5 +180,17 @@ textarea {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff;
   }
 }

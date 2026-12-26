@@ -9,9 +9,7 @@ import type { ShiftTemplate } from '../../domain/models';
     <span class="code">{{ shift().code }}</span>
     @if (!compact()) {
       <span class="time mono">{{ time() }}</span>
-      @if (caption(); as text) {
-        <span class="caption">{{ text }}</span>
-      }
+      <span class="caption">{{ caption() ?? shift().name }}</span>
     }
   `,
   host: {
@@ -65,6 +63,7 @@ import type { ShiftTemplate } from '../../domain/models';
 })
 export class Magnet {
   readonly shift = input.required<ShiftTemplate>();
+  /** Sem legenda, mostra o nome do turno. */
   readonly caption = input<string>();
   readonly compact = input(false);
 

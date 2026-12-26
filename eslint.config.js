@@ -5,7 +5,15 @@ const tseslint = require('typescript-eslint');
 const angular = require('angular-eslint');
 
 module.exports = defineConfig([
-  { ignores: ['dist/**', '.angular/**', 'node_modules/**', 'playwright-report/**', 'test-results/**'] },
+  {
+    ignores: [
+      'dist/**',
+      '.angular/**',
+      'node_modules/**',
+      'playwright-report/**',
+      'test-results/**',
+    ],
+  },
   {
     files: ['src/**/*.ts', 'e2e/**/*.ts', 'playwright.config.ts'],
     extends: [
@@ -36,8 +44,14 @@ module.exports = defineConfig([
         'error',
         {
           patterns: [
-            { group: ['@angular/*', 'rxjs', 'rxjs/*'], message: 'O domínio não depende de framework.' },
-            { group: ['**/core/**', '**/shared/**', '**/features/**'], message: 'O domínio não depende das outras camadas.' },
+            {
+              group: ['@angular/*', 'rxjs', 'rxjs/*'],
+              message: 'O domínio não depende de framework.',
+            },
+            {
+              group: ['**/core/**', '**/shared/**', '**/features/**'],
+              message: 'O domínio não depende das outras camadas.',
+            },
           ],
         },
       ],

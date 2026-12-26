@@ -103,7 +103,8 @@ export class BoardCell {
     const { items, unavailable, violations, locked } = this.cell();
     const shifts = items.map(
       ({ shift, post }) =>
-        `${shift.name}, ${time(shift.start)} – ${time(shift.end)}, ${post?.name ?? ''}`,
+        // Repete o texto visível do ímã, para quem comanda a tela por voz.
+        `${shift.name}: ${shift.code} ${time(shift.start)}–${time(shift.end)} ${post?.name ?? ''}`,
     );
     return [
       `${this.personName()}, ${date(this.cell().date, 'full')}`,

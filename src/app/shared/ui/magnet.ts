@@ -8,7 +8,8 @@ import type { ShiftTemplate } from '../../domain/models';
   template: `
     <span class="code">{{ shift().code }}</span>
     @if (!compact()) {
-      <span class="time mono">{{ time() }}</span>
+      &ngsp;<span class="time mono">{{ time() }}</span
+      >&ngsp;
       <span class="caption">{{ caption() ?? shift().name }}</span>
     }
   `,

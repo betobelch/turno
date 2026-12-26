@@ -28,13 +28,9 @@
   </nav>
 
   @if (session.user(); as user) {
-    <button
-      type="button"
-      class="btn btn--quiet account"
-      [cdkMenuTriggerFor]="account"
-      [attr.aria-label]="t('nav.account', { name: user.name })"
-    >
+    <button type="button" class="btn btn--quiet account" [cdkMenuTriggerFor]="account">
       <span class="who">
+        <span class="sr-only">{{ t('nav.account') }}</span>
         <span>{{ user.name }}</span>
         <small>{{ i18n.of('role', user.role) }}</small>
       </span>

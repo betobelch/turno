@@ -176,12 +176,12 @@
           cdkDrag
           [cdkDragStartDelay]="{ touch: 220, mouse: 0 }"
           [attr.aria-pressed]="held()?.shiftId === shift.id && !held()?.origin"
-          [attr.aria-label]="t('board.pick', { shift: shift.name })"
           (cdkDragStarted)="grabNew(shift.id)"
           (cdkDragMoved)="onDragMove($event)"
           (cdkDragEnded)="onDragEnd()"
           (click)="pickNew(shift.id)"
         >
+          <span class="sr-only">{{ t('board.pick') }}&ngsp;</span>
           <tn-magnet [shift]="shift" />
           <tn-drag-preview *cdkDragPreview [shift]="shift" [hint]="hint()" [verdict]="verdict()" />
         </button>

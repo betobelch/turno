@@ -122,6 +122,8 @@ textarea {
 }
 
 .table-scroll {
+  // Prende os textos só para leitor de tela, que de outro modo alargam a página.
+  position: relative;
   overflow-x: auto;
 }
 

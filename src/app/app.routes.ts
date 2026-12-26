@@ -56,6 +56,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/relatorios/reports').then((m) => m.Reports),
       },
       {
+        path: 'relatorios/quadro',
+        title: 'title.print',
+        canActivate: [allow('admin', 'manager')],
+        loadComponent: () => import('./features/relatorios/print-board').then((m) => m.PrintBoard),
+      },
+      {
         path: 'historico',
         title: 'title.history',
         canActivate: [allow('admin', 'manager')],

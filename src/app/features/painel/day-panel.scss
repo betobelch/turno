@@ -1,0 +1,145 @@
+h1::first-letter {
+  text-transform: uppercase;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.stale {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-bottom: 1rem;
+  color: var(--block);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+section {
+  padding: 1rem;
+}
+
+h2 {
+  margin-bottom: 0.75rem;
+}
+
+.columns h3 {
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+.columns ul {
+  margin-bottom: 0.875rem;
+}
+
+.columns li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.25rem 0;
+
+  .mono {
+    font-size: 0.875rem;
+    color: var(--ink-soft);
+  }
+}
+
+.gaps li {
+  justify-content: flex-start;
+}
+
+.gaps tn-magnet {
+  width: 8.5rem;
+}
+
+.gap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--block);
+}
+
+.chart {
+  min-width: 50rem;
+}
+
+.axis {
+  position: relative;
+  height: 1.5rem;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+
+  span {
+    position: absolute;
+  }
+}
+
+.lanes {
+  position: relative;
+  padding-top: 1.375rem;
+  // Uma linha fina a cada três horas.
+  background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px calc(100% / 8));
+
+  h3 {
+    margin: 0.5rem 0 0.25rem;
+    padding-left: 0.375rem;
+    font-size: 0.875rem;
+  }
+
+  li {
+    position: relative;
+    height: 1.75rem;
+  }
+}
+
+.bar {
+  position: absolute;
+  height: 1.5rem;
+  padding: 0 0.5rem 0 0.75rem;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: linear-gradient(var(--edge), var(--edge)) left / 5px 100% no-repeat var(--fill);
+  color: var(--magnet-ink);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  strong {
+    font-family: var(--font-title);
+    font-weight: 800;
+  }
+}
+
+.now {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  width: 2px;
+  background: var(--pen);
+
+  span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 0 0.4375rem;
+    border-radius: 0 var(--radius) var(--radius) 0;
+    background: var(--pen);
+    color: var(--on-pen);
+    font-weight: 600;
+    font-size: 0.8125rem;
+  }
+}

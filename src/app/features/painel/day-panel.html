@@ -1,0 +1,143 @@
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>
+        @if (snapshot(); as data) {
+          {{ i18n.date(data.now.date, 'full') }},
+          <span class="mono">{{ i18n.time(data.now.time) }}</span>
+        } @else {
+          {{ t('title.today') }}
+        }
+      </h1>
+      <p>{{ t('day.refresh') }}</p>
+    </div>
+    @if (!fixedSector) {
+      <div>
+        <label for="unidade">{{ t('rules.unit') }}</label>
+        <select id="unidade" class="input" (change)="chooseUnit($any($event.target).value)">
+          @for (unit of catalog.units(); track unit.id) {
+            <option [value]="unit.id" [selected]="unit.id === unitId()">{{ unit.name }}</option>
+          }
+        </select>
+      </div>
+    }
+  </div>
+
+  @if (snapshot()) {
+    @if (failed()) {
+      <p class="stale" role="status">
+        <tn-icon name="wifi-off" />{{ t('day.stale') }}
+        <button type="button" class="btn btn--small" (click)="retry.next()">
+          {{ t('common.retry') }}
+        </button>
+      </p>
+    }
+    <div class="columns">
+      <section class="panel">
+        <h2>{{ t('day.now') }}</h2>
+        @for (group of working(); track group.post.id) {
+          <h3>{{ group.post.name }}</h3>
+          <ul>
+            @for (person of group.people; track person.item.assignment.id) {
+              <li>
+                <span>{{ person.name }}</span>
+                <span class="mono">{{
+                  t('day.until', { time: i18n.time(person.item.shift.end) })
+                }}</span>
+              </li>
+            }
+          </ul>
+        } @empty {
+          <p class="soft">{{ t('day.nobody') }}</p>
+        }
+      </section>
+
+      <section class="panel">
+        <h2>
+          @if (nextShift(); as shift) {
+            {{ t('day.nextAt', { time: i18n.time(shift.start) }) }}
+          } @else {
+            {{ t('day.next') }}
+          }
+        </h2>
+        @for (group of next(); track group.post.id) {
+          <h3>{{ group.post.name }}</h3>
+          <ul>
+            @for (person of group.people; track person.item.assignment.id) {
+              <li>
+                <span>{{ person.name }}</span>
+                <span class="soft">{{ person.item.shift.name }}</span>
+              </li>
+            }
+          </ul>
+        } @empty {
+          <p class="soft">{{ t('day.noNext') }}</p>
+        }
+      </section>
+
+      <section class="panel">
+        <h2>{{ t('issues.coverage') }}</h2>
+        <ul class="gaps">
+          @for (gap of gaps(); track gap.key) {
+            <li>
+              <tn-magnet [shift]="gap.shift" [caption]="gap.post" />
+              <span class="gap">
+                <tn-icon name="triangle-alert" [size]="16" />
+                {{ i18n.plural('issues.gap', gap.missing) }}
+                @if (gap.running) {
+                  <strong>{{ t('day.running') }}</strong>
+                }
+              </span>
+            </li>
+          } @empty {
+            <li class="soft">{{ t('day.covered') }}</li>
+          }
+        </ul>
+      </section>
+    </div>
+
+    <section class="panel timeline">
+      <h2>{{ t('day.timeline') }}</h2>
+      <div class="table-scroll">
+        <div class="chart">
+          <div class="axis" aria-hidden="true">
+            @for (hour of hours; track hour) {
+              <span class="mono" [style.left.%]="(hour / 24) * 100">{{
+                i18n.time((hour < 10 ? '0' : '') + hour + ':00')
+              }}</span>
+            }
+          </div>
+          <div class="lanes">
+            <span class="now" [style.left.%]="nowPercent()" aria-hidden="true"
+              ><span>{{ t('day.nowMark') }}</span></span
+            >
+            @for (group of lanes(); track group.post.id) {
+              <h3>{{ group.post.name }}</h3>
+              <ul>
+                @for (person of group.people; track person.item.assignment.id) {
+                  <li>
+                    <span
+                      class="bar"
+                      [style.left.%]="person.left"
+                      [style.width.%]="person.width"
+                      [style.--fill]="'var(--' + person.item.shift.color + ')'"
+                      [style.--edge]="'var(--' + person.item.shift.color + '-edge)'"
+                    >
+                      <strong>{{ person.item.shift.code }}</strong> {{ person.name }}
+                      <span class="sr-only">
+                        {{ i18n.time(person.item.shift.start) }} –
+                        {{ i18n.time(person.item.shift.end) }}
+                      </span>
+                    </span>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+  } @else {
+    <tn-load-state [failed]="failed()" (retry)="retry.next()" />
+  }
+</div>

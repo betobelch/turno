@@ -1,0 +1,96 @@
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>{{ t('title.reports') }}</h1>
+      <p>{{ t('reports.intro') }}</p>
+    </div>
+    <div class="buttons">
+      <a
+        class="btn"
+        routerLink="quadro"
+        [queryParams]="{ setor: criteria().sectorId, data: criteria().from }"
+      >
+        <tn-icon name="printer" />{{ t('reports.print') }}
+      </a>
+      <button type="button" class="btn" [disabled]="!rows().length" (click)="exportCsv()">
+        <tn-icon name="download" />{{ t('reports.csv') }}
+      </button>
+    </div>
+  </div>
+
+  <form [formGroup]="form">
+    <tn-field [label]="t('common.from')" [control]="c.from">
+      <input tnInput type="date" formControlName="from" />
+    </tn-field>
+    <tn-field [label]="t('common.to')" [control]="c.to">
+      <input tnInput type="date" formControlName="to" />
+    </tn-field>
+    @if (!ownSector) {
+      <tn-field [label]="t('employees.sector')">
+        <select tnInput formControlName="sectorId">
+          @for (option of sectorOptions(); track option.id) {
+            <option [value]="option.id">{{ option.label }}</option>
+          }
+        </select>
+      </tn-field>
+    }
+  </form>
+
+  @if (data.error()) {
+    <tn-load-state [failed]="true" (retry)="data.reload()" />
+  } @else if (data.hasValue()) {
+    <div class="panel table-scroll">
+      <table class="table">
+        <caption class="sr-only">
+          {{
+            t('title.reports')
+          }}
+        </caption>
+        <thead>
+          <tr>
+            @for (column of columns; track column.key) {
+              <th
+                scope="col"
+                [class.num]="column.key !== 'name'"
+                [attr.aria-sort]="
+                  sort().key === column.key
+                    ? sort().descending
+                      ? 'descending'
+                      : 'ascending'
+                    : null
+                "
+              >
+                <button type="button" (click)="sortBy(column.key)">
+                  {{ t(column.label) }}
+                  @if (sort().key === column.key) {
+                    <tn-icon name="chevron-down" [size]="14" [class.up]="!sort().descending" />
+                  }
+                </button>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.employee.id) {
+            <tr>
+              <th scope="row">{{ row.employee.name }}</th>
+              <td class="num">{{ row.shifts }}</td>
+              <td class="num">{{ i18n.hours(row.workedMinutes) }}</td>
+              <td class="num">{{ i18n.hours(row.nightMinutes) }}</td>
+              <td class="num">{{ row.daysOff }}</td>
+              <td class="num">{{ row.swaps }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="soft note">{{ t('reports.note') }}</p>
+    @defer (on viewport) {
+      <tn-hours-chart class="panel" [rows]="rows()" />
+    } @placeholder {
+      <div class="panel chart-space"></div>
+    }
+  } @else {
+    <tn-load-state />
+  }
+</div>

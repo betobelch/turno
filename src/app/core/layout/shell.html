@@ -1,0 +1,71 @@
+<a class="skip" href="#conteudo" (click)="skip($event, main)">{{ t('nav.skip') }}</a>
+
+<header class="bar">
+  <a class="brand" [routerLink]="session.home()">Turno</a>
+
+  <button
+    type="button"
+    class="btn btn--quiet btn--icon nav-toggle"
+    [attr.aria-label]="t('nav.open')"
+    [attr.aria-expanded]="navOpen()"
+    aria-controls="menu-principal"
+    (click)="navOpen.set(!navOpen())"
+  >
+    <tn-icon [name]="navOpen() ? 'x' : 'menu'" [size]="22" />
+  </button>
+
+  <nav id="menu-principal" [class.open]="navOpen()" [attr.aria-label]="t('nav.main')">
+    @for (item of nav(); track item.path) {
+      <a
+        [routerLink]="item.path"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        (click)="navOpen.set(false)"
+      >
+        <tn-icon [name]="item.icon" />{{ t(item.label) }}
+      </a>
+    }
+  </nav>
+
+  @if (session.user(); as user) {
+    <button
+      type="button"
+      class="btn btn--quiet account"
+      [cdkMenuTriggerFor]="account"
+      [attr.aria-label]="t('nav.account', { name: user.name })"
+    >
+      <span class="who">
+        <span>{{ user.name }}</span>
+        <small>{{ i18n.of('role', user.role) }}</small>
+      </span>
+      <tn-icon name="chevron-down" [size]="16" />
+    </button>
+  }
+  <span class="progress" [class.on]="loading.active()"></span>
+</header>
+
+<ng-template #account>
+  <div class="menu" cdkMenu>
+    <button type="button" cdkMenuItem (cdkMenuItemTriggered)="theme.toggle()">
+      <tn-icon [name]="theme.name() === 'dark' ? 'sun' : 'moon'" />
+      {{ t(theme.name() === 'dark' ? 'nav.theme.light' : 'nav.theme.dark') }}
+    </button>
+    <button type="button" cdkMenuItem (cdkMenuItemTriggered)="toggleLanguage()">
+      <tn-icon name="languages" />{{ t('nav.language') }}
+    </button>
+    <button type="button" cdkMenuItem (cdkMenuItemTriggered)="openSimulation()">
+      <tn-icon name="flask-conical" />{{ t('nav.simulation') }}
+    </button>
+    <button type="button" cdkMenuItem (cdkMenuItemTriggered)="signOut()">
+      <tn-icon name="log-out" />{{ t('nav.signOut') }}
+    </button>
+  </div>
+</ng-template>
+
+<main #main id="conteudo" tabindex="-1">
+  @if (catalog.ready()) {
+    <router-outlet />
+  } @else {
+    <tn-load-state [failed]="catalog.failed()" (retry)="catalog.load()" />
+  }
+</main>

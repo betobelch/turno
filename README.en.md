@@ -17,6 +17,8 @@
 
 ![Building a week: an afternoon shift lands on Monday, the next morning is refused for lack of rest, and the 5x2 pattern fills in the team](docs/montagem.gif)
 
+**[Open Turno](https://turno.bittracos.workers.dev)**: runs in the browser, no sign-up.
+
 > [!IMPORTANT]
 > The rules here are configurable examples and **not legal advice**. Before any real use, check every value with HR and legal counsel against the applicable law and collective agreements.
 

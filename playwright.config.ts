@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 /** Roda contra o build de produção. PW_CHANNEL=msedge usa o Edge já instalado. */
 const channel = process.env['PW_CHANNEL'];
 const port = 4310;
+/** E2E_URL testa um endereço já no ar, como o publicado. */
+const url = process.env['E2E_URL'];
 
 export default defineConfig({
   testDir: 'e2e',
@@ -15,15 +17,19 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     viewport: { width: 1440, height: 900 },
-    baseURL: `http://localhost:${port}`,
+    baseURL: url ?? `http://localhost:${port}`,
     locale: 'pt-BR',
     timezoneId: 'America/Sao_Paulo',
     trace: 'on-first-retry',
     ...(channel ? { channel } : {}),
   },
-  webServer: {
-    command: `node tools/servir.mjs ${port}`,
-    port,
-    reuseExistingServer: !process.env['CI'],
-  },
+  ...(url
+    ? {}
+    : {
+        webServer: {
+          command: `node tools/servir.mjs ${port}`,
+          port,
+          reuseExistingServer: !process.env['CI'],
+        },
+      }),
 });

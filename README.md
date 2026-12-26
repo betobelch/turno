@@ -17,6 +17,8 @@
 
 ![Montagem de uma semana: um turno da tarde é colocado na segunda, a manhã seguinte é recusada por falta de descanso e o padrão 5x2 preenche a equipe](docs/montagem.gif)
 
+**[Abrir o Turno](https://turno.bittracos.workers.dev)**: roda no navegador, sem cadastro.
+
 > [!IMPORTANT]
 > As regras deste projeto são exemplos configuráveis e **não são orientação jurídica**. Antes de usar em uma operação real, valide cada valor com o RH e o jurídico, conforme a legislação e os acordos coletivos da categoria.
 

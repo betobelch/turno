@@ -25,7 +25,7 @@
     <tn-field [label]="t('common.to')" [control]="c.to">
       <input tnInput type="date" formControlName="to" />
     </tn-field>
-    @if (!ownSector) {
+    @if (sectorOptions().length > 1) {
       <tn-field [label]="t('employees.sector')">
         <select tnInput formControlName="sectorId">
           @for (option of sectorOptions(); track option.id) {

@@ -3,6 +3,7 @@ import { type Observable, tap } from 'rxjs';
 import type { Id, RuleSetting } from '../domain/models';
 import { createContext } from '../domain/rules/context';
 import { Api } from './api/api';
+import { Session } from './auth/session';
 import type { Catalog, CollectionName } from './api/contracts';
 
 const EMPTY: Catalog = {
@@ -26,6 +27,7 @@ const byId = <T extends { id: Id }>(items: readonly T[]): ReadonlyMap<Id, T> =>
 @Injectable({ providedIn: 'root' })
 export class CatalogStore {
   private readonly api = inject(Api);
+  private readonly session = inject(Session);
   private readonly data = signal<Catalog>(EMPTY);
   private readonly status = signal<'idle' | 'loading' | 'ready' | 'failed'>('idle');
 
@@ -47,6 +49,20 @@ export class CatalogStore {
   readonly employeeById = computed(() => byId(this.employees()));
   readonly shiftById = computed(() => byId(this.shifts()));
   readonly unitById = computed(() => byId(this.units()));
+
+  /** Setores que a pessoa alcança: todos, para o administrador. */
+  readonly ownSectors = computed(() => {
+    const user = this.session.user();
+    return user?.role === 'admin'
+      ? this.sectors()
+      : this.sectors().filter((s) => user?.sectorIds.includes(s.id));
+  });
+  readonly ownUnits = computed(() => {
+    const ids = new Set(this.ownSectors().map((s) => s.unitId));
+    return this.session.role() === 'admin'
+      ? this.units()
+      : this.units().filter((u) => ids.has(u.id));
+  });
 
   readonly ruleContext = computed(() => createContext(this.data()));
 

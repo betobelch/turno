@@ -6,22 +6,34 @@ import {
 } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, defer, finalize, map, throwError, timer } from 'rxjs';
+import { catchError, defer, finalize, map, switchMap, throwError, timer } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { Toasts } from '../../shared/ui/toasts';
 import type { ApiErrorBody, ApiErrorCode } from '../api/contracts';
+import { Renewal } from '../auth/renewal';
 import { Session } from '../auth/session';
 import { I18n } from '../i18n/i18n';
 import { Simulation } from '../mock/simulation';
 
-export const API = '/api';
+export const API = environment.apiUrl;
 
 /** Quem usa este contexto trata o próprio erro: o aviso global não aparece. */
 export const QUIET = new HttpContextToken<boolean>(() => false);
+
+/** Consulta de apoio: não acende o indicador de carregamento. */
+export const BACKGROUND = new HttpContextToken<boolean>(() => false);
 
 export function errorCode(error: unknown): ApiErrorCode | null {
   return error instanceof HttpErrorResponse
     ? ((error.error as ApiErrorBody | null)?.code ?? null)
     : null;
+}
+
+/** O motivo para mostrar. O servidor real explica em português, com nomes e datas. */
+export function errorText(i18n: I18n, error: unknown): string {
+  const body = error instanceof HttpErrorResponse ? (error.error as ApiErrorBody | null) : null;
+  if (body?.detail && i18n.locale() === 'pt-BR') return body.detail;
+  return i18n.t(`api.${errorCode(error) ?? 'simulated'}`);
 }
 
 @Injectable({ providedIn: 'root' })
@@ -39,6 +51,7 @@ export class LoadingIndicator {
 }
 
 export const loadingInterceptor: HttpInterceptorFn = (request, next) => {
+  if (request.context.get(BACKGROUND)) return next(request);
   const indicator = inject(LoadingIndicator);
   return defer(() => {
     indicator.start();
@@ -46,10 +59,23 @@ export const loadingInterceptor: HttpInterceptorFn = (request, next) => {
   });
 };
 
+/** Entrar, renovar e sair não levam token nem disparam renovação. */
+const withoutToken = (url: string) =>
+  !url.startsWith(`${API}/`) || /\/auth\/(accounts|login|refresh|logout)$/.test(url);
+
+/** Leva o token e, quando ele vence, renova e repete a requisição uma vez. */
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const token = inject(Session).token();
-  return next(
-    token ? request.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : request,
+  if (!token || withoutToken(request.url)) return next(request);
+  const renewal = inject(Renewal);
+  const send = (value: string) =>
+    next(request.clone({ setHeaders: { Authorization: `Bearer ${value}` } }));
+  return send(token).pipe(
+    catchError((error: unknown) =>
+      errorCode(error) === 'unauthorized'
+        ? renewal.renew(token).pipe(switchMap(send))
+        : throwError(() => error),
+    ),
   );
 };
 
@@ -66,7 +92,7 @@ export const errorInterceptor: HttpInterceptorFn = (request, next) => {
         session.clear();
         void router.navigateByUrl('/entrar');
       } else if (request.method !== 'GET' && !request.context.get(QUIET)) {
-        toasts.show(i18n.t(`api.${code}`), 'block');
+        toasts.show(errorText(i18n, error), 'block');
       }
       return throwError(() => error);
     }),
@@ -74,8 +100,8 @@ export const errorInterceptor: HttpInterceptorFn = (request, next) => {
 };
 
 /**
- * Responde /api dentro do navegador, com atraso e falhas configuráveis. Para usar um servidor
- * real, basta tirar este interceptor da lista em app.config.ts.
+ * Responde a API dentro do navegador, com atraso e falhas configuráveis. Só entra na lista
+ * quando environment.useMockApi está ligado.
  */
 export const mockApiInterceptor: HttpInterceptorFn = (request, next) => {
   if (!request.url.startsWith(`${API}/`)) return next(request);
@@ -109,3 +135,11 @@ export const mockApiInterceptor: HttpInterceptorFn = (request, next) => {
     }),
   );
 };
+
+/** Na ordem em que a requisição passa. O simulador, quando ligado, responde no lugar da rede. */
+export const interceptors: HttpInterceptorFn[] = [
+  loadingInterceptor,
+  errorInterceptor,
+  authInterceptor,
+  ...(environment.useMockApi ? [mockApiInterceptor] : []),
+];

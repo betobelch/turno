@@ -1,7 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Api } from '../../core/api/api';
-import { Session } from '../../core/auth/session';
 import { CatalogStore } from '../../core/catalog.store';
 import { Clock } from '../../core/clock';
 import { I18n } from '../../core/i18n/i18n';
@@ -92,7 +91,6 @@ export class PrintBoard {
 
   private readonly api = inject(Api);
   private readonly clock = inject(Clock);
-  private readonly session = inject(Session);
   protected readonly catalog = inject(CatalogStore);
   protected readonly i18n = inject(I18n);
   protected readonly t = this.i18n.t;
@@ -111,9 +109,9 @@ export class PrintBoard {
     if (!this.schedule.hasValue()) return [];
     const { assignments, weeks } = this.schedule.value();
     const cells = new Map(assignments.map((a) => [`${a.employeeId}|${a.date}`, a]));
-    const sectorId = this.session.user()?.sectorId ?? this.setor();
+    const sectorId = this.setor();
     return this.catalog
-      .sectors()
+      .ownSectors()
       .filter((s) =>
         sectorId ? s.id === sectorId : !this.unidade() || s.unitId === this.unidade(),
       )

@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "scripts": {
     "start": "ng serve",
+    "start:api": "ng serve --configuration api",
     "build": "ng build",
+    "build:api": "ng build --configuration production,api",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "ngc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit && tsc -p e2e/tsconfig.json --noEmit",

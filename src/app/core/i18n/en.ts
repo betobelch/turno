@@ -51,6 +51,9 @@ export const en: Dictionary = {
   'login.manager': 'Schedule and approvals for {sector}',
   'login.employee': 'Own schedule and swap requests',
   'login.other': 'Another employee in the department',
+  'login.signIn': 'Sign in',
+  'login.email': 'Email',
+  'login.password': 'Password',
   'login.enter': 'Enter',
   'login.note':
     'The company and people are fictional. Data stays in this browser, and each tab can use a different profile.',
@@ -77,6 +80,7 @@ export const en: Dictionary = {
   'error.invalid': 'Invalid value.',
 
   'api.unauthorized': 'Your session has ended. Sign in again.',
+  'api.bad_credentials': 'Incorrect email or password.',
   'api.forbidden': 'Your profile cannot do this.',
   'api.not_found': 'This record no longer exists. Refresh the page.',
   'api.invalid': 'The API rejected the data.',
@@ -84,10 +88,14 @@ export const en: Dictionary = {
   'api.week_closed': 'This week is closed and cannot be changed.',
   'api.week_not_draft': 'This week has already been published.',
   'api.week_not_published': 'This week is not published.',
+  'api.version_conflict':
+    'Someone else changed this week after you opened it. Nothing was saved: make the change again.',
   'api.has_blocks': 'A rule for this site prevents this action.',
   'api.swap_open': 'This shift is already in another swap request.',
   'api.swap_past': 'Only shifts from tomorrow onwards can be swapped.',
   'api.swap_stale': 'One of the shifts changed after the request. Ask for the swap again.',
+  'api.swap_transition': 'This request has changed status. Refresh the page.',
+  'api.internal': 'The server ran into an error. Try again.',
   'api.simulated': 'The server did not respond. Try again.',
 
   'status.draft': 'Draft',

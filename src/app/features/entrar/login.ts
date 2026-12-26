@@ -3,16 +3,20 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { Api } from '../../core/api/api';
 import { Session } from '../../core/auth/session';
+import { errorText } from '../../core/http/interceptors';
 import { I18n } from '../../core/i18n/i18n';
+import { DEMO_PASSWORD } from '../../core/mock/demo';
 import type { Role } from '../../domain/models';
+import { environment } from '../../../environments/environment';
 import { Icon } from '../../shared/ui/icon';
 import { LoadState } from '../../shared/ui/load-state';
+import { PasswordForm } from './password-form';
 
 const COLORS: Record<Role, string> = { admin: 'slate', manager: 'mustard', employee: 'moss' };
 
 @Component({
   selector: 'tn-login',
-  imports: [Icon, LoadState],
+  imports: [Icon, LoadState, PasswordForm],
   template: `
     <main>
       <div class="intro">
@@ -25,8 +29,14 @@ const COLORS: Record<Role, string> = { admin: 'slate', manager: 'mustard', emplo
       </div>
 
       <section class="board" aria-labelledby="escolha">
-        <h2 id="escolha">{{ t('login.choose') }}</h2>
-        @if (accounts.hasValue()) {
+        <h2 id="escolha">{{ t(simulated ? 'login.choose' : 'login.signIn') }}</h2>
+        @if (!simulated) {
+          <tn-password-form
+            [busy]="busy()"
+            [error]="refused()"
+            (enter)="enter($event.email, $event.password)"
+          />
+        } @else if (accounts.hasValue()) {
           @for (account of featured(); track account.id) {
             <button
               type="button"
@@ -34,7 +44,7 @@ const COLORS: Record<Role, string> = { admin: 'slate', manager: 'mustard', emplo
               [style.--fill]="'var(--' + colors[account.role] + ')'"
               [style.--edge]="'var(--' + colors[account.role] + '-edge)'"
               [disabled]="busy()"
-              (click)="enter(account.id)"
+              (click)="enter(account.email)"
             >
               <strong>{{ i18n.of('role', account.role) }}</strong>
               <span>{{ account.name }}</span>
@@ -47,7 +57,7 @@ const COLORS: Record<Role, string> = { admin: 'slate', manager: 'mustard', emplo
             <label for="outro">{{ t('login.other') }}</label>
             <select #other id="outro" class="input">
               @for (account of others(); track account.id) {
-                <option [value]="account.id">{{ account.name }}</option>
+                <option [value]="account.email">{{ account.name }}</option>
               }
             </select>
             <button type="submit" class="btn" [disabled]="busy()">{{ t('login.enter') }}</button>
@@ -55,7 +65,9 @@ const COLORS: Record<Role, string> = { admin: 'slate', manager: 'mustard', emplo
         } @else {
           <tn-load-state [failed]="!!accounts.error()" (retry)="accounts.reload()" />
         }
-        <p class="note">{{ t('login.note') }}</p>
+        @if (simulated) {
+          <p class="note">{{ t('login.note') }}</p>
+        }
       </section>
     </main>
   `,
@@ -68,9 +80,14 @@ export class Login {
   protected readonly i18n = inject(I18n);
   protected readonly t = this.i18n.t;
   protected readonly colors = COLORS;
+  protected readonly simulated = environment.useMockApi;
 
-  protected readonly accounts = rxResource({ stream: () => this.api.accounts() });
+  protected readonly accounts = rxResource({
+    params: () => (this.simulated ? true : undefined),
+    stream: () => this.api.accounts(),
+  });
   protected readonly busy = signal(false);
+  protected readonly refused = signal('');
 
   /** O primeiro de cada perfil vira botão; os demais ficam na lista. */
   protected readonly featured = computed(() => {
@@ -81,14 +98,18 @@ export class Login {
     (this.accounts.value() ?? []).filter((a) => !this.featured().includes(a)),
   );
 
-  protected enter(accountId: string): void {
+  protected enter(email: string, password = DEMO_PASSWORD): void {
     this.busy.set(true);
-    this.api.login(accountId).subscribe({
+    this.refused.set('');
+    this.api.login(email, password).subscribe({
       next: (session) => {
         this.session.start(session);
         void this.router.navigateByUrl(this.session.home());
       },
-      error: () => this.busy.set(false),
+      error: (error: unknown) => {
+        this.busy.set(false);
+        this.refused.set(errorText(this.i18n, error));
+      },
     });
   }
 

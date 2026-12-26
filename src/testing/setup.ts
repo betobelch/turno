@@ -14,12 +14,8 @@ import { Api } from '../app/core/api/api';
 import { Session } from '../app/core/auth/session';
 import { CatalogStore } from '../app/core/catalog.store';
 import { Clock } from '../app/core/clock';
-import {
-  authInterceptor,
-  errorInterceptor,
-  loadingInterceptor,
-  mockApiInterceptor,
-} from '../app/core/http/interceptors';
+import { interceptors } from '../app/core/http/interceptors';
+import { DEMO_PASSWORD } from '../app/core/mock/demo';
 import { Simulation } from '../app/core/mock/simulation';
 import { wallClock } from '../app/domain/time';
 
@@ -35,9 +31,7 @@ const fixedClock = {
 
 export const providers = (routes: Routes = []) => [
   provideRouter(routes, withComponentInputBinding()),
-  provideHttpClient(
-    withInterceptors([loadingInterceptor, errorInterceptor, authInterceptor, mockApiInterceptor]),
-  ),
+  provideHttpClient(withInterceptors(interceptors)),
   { provide: Clock, useValue: fixedClock },
 ];
 
@@ -46,7 +40,9 @@ export async function signIn(account: string): Promise<void> {
   localStorage.clear();
   sessionStorage.clear();
   TestBed.inject(Simulation).configure({ latencyMs: 0, errorRate: 0 });
-  TestBed.inject(Session).start(await firstValueFrom(TestBed.inject(Api).login(account)));
+  const api = TestBed.inject(Api);
+  const found = (await firstValueFrom(api.accounts())).find((a) => a.id === account);
+  TestBed.inject(Session).start(await firstValueFrom(api.login(found?.email ?? '', DEMO_PASSWORD)));
   const catalog = TestBed.inject(CatalogStore);
   catalog.load();
   await vi.waitFor(() => expect(catalog.ready()).toBe(true));

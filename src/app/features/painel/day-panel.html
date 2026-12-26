@@ -11,11 +11,11 @@
       </h1>
       <p>{{ t('day.refresh') }}</p>
     </div>
-    @if (!fixedSector) {
+    @if (catalog.ownUnits().length > 1) {
       <div>
         <label for="unidade">{{ t('rules.unit') }}</label>
         <select id="unidade" class="input" (change)="chooseUnit($any($event.target).value)">
-          @for (unit of catalog.units(); track unit.id) {
+          @for (unit of catalog.ownUnits(); track unit.id) {
             <option [value]="unit.id" [selected]="unit.id === unitId()">{{ unit.name }}</option>
           }
         </select>

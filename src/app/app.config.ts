@@ -12,12 +12,7 @@ import {
   withInMemoryScrolling,
 } from '@angular/router';
 import { routes } from './app.routes';
-import {
-  authInterceptor,
-  errorInterceptor,
-  loadingInterceptor,
-  mockApiInterceptor,
-} from './core/http/interceptors';
+import { interceptors } from './core/http/interceptors';
 import { I18n } from './core/i18n/i18n';
 import { Theme } from './core/theme';
 import { LocalizedTitleStrategy } from './core/title-strategy';
@@ -30,15 +25,7 @@ export const appConfig: ApplicationConfig = {
       withComponentInputBinding(),
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }),
     ),
-    provideHttpClient(
-      withInterceptors([
-        loadingInterceptor,
-        errorInterceptor,
-        authInterceptor,
-        // O último responde no lugar do servidor. Sem ele, /api vai para a rede.
-        mockApiInterceptor,
-      ]),
-    ),
+    provideHttpClient(withInterceptors(interceptors)),
     { provide: TitleStrategy, useClass: LocalizedTitleStrategy },
     provideAppInitializer(() => {
       inject(Theme).restore();

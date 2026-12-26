@@ -12,10 +12,9 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { filter, firstValueFrom } from 'rxjs';
-import { Session } from '../../core/auth/session';
+import { filter, firstValueFrom, map, of, startWith, switchMap, timer } from 'rxjs';
 import { CatalogStore } from '../../core/catalog.store';
 import { Clock } from '../../core/clock';
 import { I18n } from '../../core/i18n/i18n';
@@ -45,6 +44,9 @@ const PARAMS = {
   view: 'visao',
   date: 'data',
 } as const satisfies Record<keyof BoardQuery, string>;
+
+/** Quanto o ímã fica parado sobre uma célula antes de consultar o servidor. */
+const SERVER_CHECK_MS = 150;
 
 const EDITOR_POSITIONS: ConnectedPosition[] = [
   { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 4 },
@@ -85,7 +87,6 @@ export class Board {
   protected readonly catalog = inject(CatalogStore);
   protected readonly i18n = inject(I18n);
   protected readonly t = this.i18n.t;
-  protected readonly session = inject(Session);
   private readonly text = inject(ViolationText);
   private readonly clock = inject(Clock);
   private readonly router = inject(Router);
@@ -103,14 +104,13 @@ export class Board {
   protected readonly query = computed<BoardQuery>(() => {
     const params = this.params();
     const read = (key: keyof BoardQuery) => params.get(PARAMS[key]) ?? '';
-    const own = this.catalog.sectorById().get(this.session.user()?.sectorId ?? '');
-    const units = this.catalog.unitById();
+    const units = this.catalog.ownUnits();
+    const unitId = units.find((u) => u.id === read('unitId'))?.id ?? units[0]?.id ?? '';
+    const sectors = this.catalog.ownSectors().filter((s) => s.unitId === unitId);
     const date = read('date');
     return {
-      unitId:
-        own?.unitId ??
-        (units.has(read('unitId')) ? read('unitId') : (this.catalog.units()[0]?.id ?? '')),
-      sectorId: own ? '' : read('sectorId'),
+      unitId,
+      sectorId: sectors.some((s) => s.id === read('sectorId')) ? read('sectorId') : '',
       role: read('role'),
       skillId: read('skillId'),
       view: read('view') === 'mes' ? 'month' : 'week',
@@ -120,7 +120,7 @@ export class Board {
   });
 
   protected readonly unitSectors = computed(() =>
-    this.catalog.sectors().filter((s) => s.unitId === this.query().unitId),
+    this.catalog.ownSectors().filter((s) => s.unitId === this.query().unitId),
   );
 
   protected patch(change: Partial<BoardQuery>): void {
@@ -128,7 +128,7 @@ export class Board {
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: {
-        [PARAMS.unitId]: this.session.user()?.sectorId ? null : next.unitId,
+        [PARAMS.unitId]: this.catalog.ownUnits().length > 1 ? next.unitId : null,
         [PARAMS.sectorId]: next.sectorId || null,
         [PARAMS.role]: next.role || null,
         [PARAMS.skillId]: next.skillId || null,
@@ -191,9 +191,34 @@ export class Board {
     );
   });
 
+  /** O parecer do servidor para a célula sob o ímã, quando ele chega. */
+  private readonly serverCheck = toSignal(
+    toObservable(computed(() => ({ held: this.held(), key: this.target() }))).pipe(
+      switchMap(({ held, key }) => {
+        const [employeeId = '', date = ''] = key?.split('|') ?? [];
+        if (!held || !key) return of(null);
+        // Só pergunta quando a peça para: passar por cima de uma célula não vale uma consulta.
+        return timer(SERVER_CHECK_MS).pipe(
+          switchMap(() => this.store.validate(held, employeeId, date)),
+          map((check) => check && { held, key, check }),
+          startWith(null),
+        );
+      }),
+    ),
+    { initialValue: null },
+  );
+
+  /** O servidor tem a palavra final: um bloqueio dele vale mesmo se o motor daqui liberou. */
+  private checkAt(held: Held, key: string): ChangeCheck | null {
+    const [employeeId = '', date = ''] = key.split('|');
+    const local = this.store.check(held, employeeId, date);
+    const server = this.serverCheck();
+    return local && server?.held === held && server.key === key ? server.check : local;
+  }
+
   private readonly targetCheck = computed(() => {
-    const key = this.target();
-    return key ? this.checks()?.get(key) : undefined;
+    const [held, key] = [this.held(), this.target()];
+    return held && key ? this.checkAt(held, key) : undefined;
   });
   protected readonly verdict = computed(() => {
     const check = this.targetCheck();
@@ -278,8 +303,9 @@ export class Board {
     const held = this.held();
     const [employeeId = '', date = ''] = key.split('|');
     if (!held) return false;
-    const reason = this.explain(this.store.check(held, employeeId, date));
-    const placed = this.store.place(held, employeeId, date);
+    const check = this.checkAt(held, key);
+    const reason = this.explain(check);
+    const placed = check?.allowed ? this.store.place(held, employeeId, date) : null;
     const where = { person: this.nameOf(employeeId), day: this.i18n.date(date, 'full') };
     if (!placed) {
       this.say(this.t('announce.refused', { ...where, reason }));

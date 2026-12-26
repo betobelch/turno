@@ -1,6 +1,7 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { environment } from '../../../environments/environment';
 import type { Role } from '../../domain/models';
 import { Dialogs } from '../../shared/ui/dialog';
 import { Icon } from '../../shared/ui/icon';
@@ -64,6 +65,8 @@ export class Shell {
   protected readonly loading = inject(LoadingIndicator);
   private readonly dialogs = inject(Dialogs);
   private readonly router = inject(Router);
+
+  protected readonly simulated = environment.useMockApi;
 
   protected readonly navOpen = signal(false);
   protected readonly nav = computed(() => {

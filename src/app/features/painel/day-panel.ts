@@ -3,7 +3,6 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { Router } from '@angular/router';
 import { catchError, combineLatest, map, of, startWith, Subject, switchMap } from 'rxjs';
 import { Api } from '../../core/api/api';
-import { Session } from '../../core/auth/session';
 import { CatalogStore } from '../../core/catalog.store';
 import { Clock } from '../../core/clock';
 import { I18n } from '../../core/i18n/i18n';
@@ -30,20 +29,15 @@ export class DayPanel {
 
   private readonly api = inject(Api);
   private readonly clock = inject(Clock);
-  private readonly session = inject(Session);
   private readonly router = inject(Router);
   protected readonly catalog = inject(CatalogStore);
   protected readonly i18n = inject(I18n);
   protected readonly t = this.i18n.t;
   protected readonly hours = [0, 3, 6, 9, 12, 15, 18, 21];
 
-  protected readonly fixedSector = this.session.user()?.sectorId ?? null;
   protected readonly unitId = computed(() => {
-    const own = this.catalog.sectorById().get(this.fixedSector ?? '')?.unitId;
-    const asked = this.unidade() ?? '';
-    return (
-      own ?? (this.catalog.unitById().has(asked) ? asked : (this.catalog.units()[0]?.id ?? ''))
-    );
+    const units = this.catalog.ownUnits();
+    return units.find((u) => u.id === this.unidade())?.id ?? units[0]?.id ?? '';
   });
 
   protected readonly retry = new Subject<void>();
@@ -85,14 +79,10 @@ export class DayPanel {
     published: boolean;
   } | null = null;
 
-  private readonly posts = computed(() =>
-    this.catalog.posts().filter((p) => {
-      const sector = this.catalog.sectorById().get(p.sectorId);
-      return (
-        sector?.unitId === this.unitId() && (!this.fixedSector || sector.id === this.fixedSector)
-      );
-    }),
-  );
+  private readonly posts = computed(() => {
+    const sectors = this.catalog.ownSectors().filter((s) => s.unitId === this.unitId());
+    return this.catalog.posts().filter((p) => sectors.some((s) => s.id === p.sectorId));
+  });
 
   private readonly presence = computed(() => {
     const data = this.snapshot();

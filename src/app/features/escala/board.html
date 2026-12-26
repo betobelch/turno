@@ -118,18 +118,20 @@
 </div>
 
 <div class="filters">
-  @if (!session.user()?.sectorId) {
+  @if (catalog.ownUnits().length > 1) {
     <label>
       {{ t('rules.unit') }}
       <select
         class="input"
         (change)="patch({ unitId: $any($event.target).value, sectorId: '', role: '' })"
       >
-        @for (unit of catalog.units(); track unit.id) {
+        @for (unit of catalog.ownUnits(); track unit.id) {
           <option [value]="unit.id" [selected]="unit.id === query().unitId">{{ unit.name }}</option>
         }
       </select>
     </label>
+  }
+  @if (unitSectors().length > 1) {
     <label>
       {{ t('employees.sector') }}
       <select class="input" (change)="patch({ sectorId: $any($event.target).value, role: '' })">

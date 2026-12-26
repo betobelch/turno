@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import type { Role } from '../../domain/models';
+import { Api } from '../api/api';
 import { Session } from './session';
 
 export const signedIn: CanActivateFn = () =>
@@ -13,7 +14,14 @@ export const signedOut: CanActivateFn = () => {
 
 /** Uma rota, para que o quadro possa pedir confirmação antes de sair com algo não salvo. */
 export const signOut: CanActivateFn = () => {
-  inject(Session).clear();
+  const session = inject(Session);
+  const refreshToken = session.refreshToken();
+  // Sair não espera a rede: se o aviso não chegar, o token vence sozinho.
+  if (refreshToken)
+    inject(Api)
+      .logout(refreshToken)
+      .subscribe({ error: () => undefined });
+  session.clear();
   return inject(Router).parseUrl('/entrar');
 };
 

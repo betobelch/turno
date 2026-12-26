@@ -49,9 +49,11 @@
     <button type="button" cdkMenuItem (cdkMenuItemTriggered)="toggleLanguage()">
       <tn-icon name="languages" />{{ t('nav.language') }}
     </button>
-    <button type="button" cdkMenuItem (cdkMenuItemTriggered)="openSimulation()">
-      <tn-icon name="flask-conical" />{{ t('nav.simulation') }}
-    </button>
+    @if (simulated) {
+      <button type="button" cdkMenuItem (cdkMenuItemTriggered)="openSimulation()">
+        <tn-icon name="flask-conical" />{{ t('nav.simulation') }}
+      </button>
+    }
     <button type="button" cdkMenuItem (cdkMenuItemTriggered)="signOut()">
       <tn-icon name="log-out" />{{ t('nav.signOut') }}
     </button>

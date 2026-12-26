@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   type MonoTypeOperatorFunction,
+  type Observable,
   Subject,
   catchError,
   combineLatest,
@@ -16,11 +17,10 @@ import {
   timer,
 } from 'rxjs';
 import { Api } from '../../core/api/api';
-import type { ScheduleResponse } from '../../core/api/contracts';
-import { Session } from '../../core/auth/session';
+import type { ScheduleResponse, WeekRef } from '../../core/api/contracts';
 import { CatalogStore } from '../../core/catalog.store';
 import { Clock } from '../../core/clock';
-import { errorCode } from '../../core/http/interceptors';
+import { errorCode, errorText } from '../../core/http/interceptors';
 import { I18n } from '../../core/i18n/i18n';
 import { fillCells, inRange } from '../../domain/batch';
 import {
@@ -29,6 +29,7 @@ import {
   invertChange,
   isEmpty,
   placeChange,
+  touchedBy,
 } from '../../domain/changes';
 import { type ShiftCoverage, coverageOn } from '../../domain/coverage';
 import type {
@@ -40,6 +41,7 @@ import type {
   ScheduleStatus,
   ShiftTemplate,
   Violation,
+  WeekSchedule,
 } from '../../domain/models';
 import { type PatternId, patternDays, shiftWeek } from '../../domain/patterns';
 import { type ChangeCheck, checkPlacement, evaluateSchedule } from '../../domain/rules/engine';
@@ -114,6 +116,19 @@ const EMPTY: ScheduleResponse = { assignments: [], weeks: [] };
 /** Dias lidos além do que aparece: as regras olham para antes e depois da semana. */
 const MARGIN = 14;
 
+const weekKey = (week: Pick<WeekSchedule, 'sectorId' | 'weekStart'>) =>
+  `${week.sectorId}|${week.weekStart}`;
+
+/** Uma por setor e semana. As respostas podem chegar fora de ordem: vale a maior versão. */
+function newestWeeks(weeks: readonly WeekSchedule[]): WeekSchedule[] {
+  const newest = new Map<string, WeekSchedule>();
+  for (const week of weeks) {
+    const known = newest.get(weekKey(week));
+    if (!known || week.version >= known.version) newest.set(weekKey(week), week);
+  }
+  return [...newest.values()];
+}
+
 const isTransient = (error: unknown) => {
   const code = errorCode(error);
   return code === null || code === 'simulated';
@@ -136,7 +151,6 @@ function retryTransient<T>(): MonoTypeOperatorFunction<T> {
 export class BoardStore {
   private readonly api = inject(Api);
   private readonly catalog = inject(CatalogStore);
-  private readonly session = inject(Session);
   private readonly clock = inject(Clock);
   private readonly toasts = inject(Toasts);
   private readonly i18n = inject(I18n);
@@ -171,10 +185,9 @@ export class BoardStore {
 
   readonly sectors = computed(() => {
     const query = this.query();
-    const own = this.session.user()?.sectorId;
     return this.catalog
-      .sectors()
-      .filter((s) => (own ? s.id === own : s.unitId === query?.unitId))
+      .ownSectors()
+      .filter((s) => s.unitId === query?.unitId)
       .filter((s) => !query?.sectorId || s.id === query.sectorId);
   });
   private readonly sectorIds = computed(() => new Set(this.sectors().map((s) => s.id)));
@@ -287,12 +300,15 @@ export class BoardStore {
 
   // Situação da semana -------------------------------------------------------------------------
 
-  private readonly weekStatus = computed(
-    () => new Map(this.loaded().weeks.map((w) => [`${w.sectorId}|${w.weekStart}`, w.status])),
-  );
+  private readonly weeks = computed(() => new Map(this.loaded().weeks.map((w) => [weekKey(w), w])));
+
+  private weekRef(sectorId: Id, weekStart: IsoDate): WeekRef {
+    const version = this.weeks().get(weekKey({ sectorId, weekStart }))?.version ?? null;
+    return { sectorId, weekStart, version };
+  }
 
   statusAt(sectorId: Id, date: IsoDate): ScheduleStatus {
-    return this.weekStatus().get(`${sectorId}|${weekStartOf(date)}`) ?? 'draft';
+    return this.weeks().get(weekKey({ sectorId, weekStart: weekStartOf(date) }))?.status ?? 'draft';
   }
 
   readonly boardStatus = computed<ScheduleStatus | 'mixed'>(() => {
@@ -327,6 +343,7 @@ export class BoardStore {
   private readonly reloads = new Subject<void>();
   /** Gravações que terminaram enquanto uma leitura estava no ar: a resposta pode não tê-las. */
   private savedWhileLoading: ChangeSet[] = [];
+  private weeksWhileLoading: WeekSchedule[] = [];
 
   constructor() {
     const window = computed(
@@ -342,6 +359,7 @@ export class BoardStore {
         tap(() => {
           this.status.set('loading');
           this.savedWhileLoading = [];
+          this.weeksWhileLoading = [];
         }),
         // Trocar de semana depressa cancela a leitura anterior.
         switchMap(([params]) =>
@@ -363,7 +381,10 @@ export class BoardStore {
           applyChange,
           data.assignments,
         );
-        this.loaded.set({ ...data, assignments });
+        this.loaded.set({
+          assignments,
+          weeks: newestWeeks([...data.weeks, ...this.weeksWhileLoading]),
+        });
         this.status.set('ready');
       });
   }
@@ -399,6 +420,15 @@ export class BoardStore {
     if (!candidate || this.status() !== 'ready' || this.isLocked(employeeId, date)) return null;
     const movingId = held.copy ? undefined : held.origin?.id;
     return checkPlacement(this.catalog.ruleContext(), this.assignments(), candidate, movingId);
+  }
+
+  /** O parecer do servidor. Nulo se ele não respondeu ou se ainda não conhece o que está na tela. */
+  validate(held: Held, employeeId: Id, date: IsoDate): Observable<ChangeCheck | null> {
+    const candidate = this.candidate(held, employeeId, date);
+    if (!candidate || this.pendingSaves() || !this.check(held, employeeId, date)) return of(null);
+    return this.api
+      .validateChange(placeChange(this.assignments(), [candidate]))
+      .pipe(catchError(() => of(null)));
   }
 
   /** Devolve o turno colocado, ou nulo se uma regra impediu. */
@@ -526,16 +556,30 @@ export class BoardStore {
     return this.flushing;
   }
 
+  /** As semanas que a edição toca, com a versão lida: é assim que o servidor nota um conflito. */
+  private weeksOf(change: ChangeSet): WeekRef[] {
+    const refs = new Map<string, WeekRef>();
+    for (const { employeeId, date } of touchedBy(this.loaded().assignments, change)) {
+      const sectorId = this.catalog.employeeById().get(employeeId)?.sectorId ?? '';
+      const ref = this.weekRef(sectorId, weekStartOf(date));
+      refs.set(weekKey(ref), ref);
+    }
+    return [...refs.values()];
+  }
+
   private async saveQueue(): Promise<void> {
     this.saving.set(true);
     this.saveFailed.set(false);
     try {
       for (let change = this.queue()[0]; change; change = this.queue()[0]) {
-        await firstValueFrom(this.api.changeSchedule(change).pipe(retryTransient()));
         const saved = change;
+        const { weeks } = await firstValueFrom(
+          this.api.changeSchedule({ ...saved, weeks: this.weeksOf(saved) }).pipe(retryTransient()),
+        );
         this.savedWhileLoading.push(saved);
+        this.weeksWhileLoading.push(...weeks);
         this.loaded.update((data) => ({
-          ...data,
+          weeks: newestWeeks([...data.weeks, ...weeks]),
           assignments: applyChange(data.assignments, saved),
         }));
         this.queue.update((queue) => queue.slice(1));
@@ -545,7 +589,7 @@ export class BoardStore {
         this.saveFailed.set(true);
       } else {
         // O servidor recusou: o que está na tela não vale mais.
-        this.toasts.show(this.i18n.t(`api.${errorCode(error) ?? 'simulated'}`), 'block');
+        this.toasts.show(errorText(this.i18n, error), 'block');
         this.queue.set([]);
         this.forgetEdits();
         this.reload();
@@ -560,30 +604,28 @@ export class BoardStore {
     this.redoStack.set([]);
   }
 
-  transition(to: 'published' | 'closed'): void {
+  async transition(to: 'published' | 'closed'): Promise<void> {
     const { from: weekStart } = this.range();
     const sectorIds = this.sectorsIn(to === 'published' ? 'draft' : 'published');
-    const request =
-      to === 'published'
-        ? this.api.publish({ sectorIds, weekStart })
-        : this.api.close({ sectorIds, weekStart });
+    // Uma edição ainda na fila mudaria a versão da semana no meio da publicação.
+    await this.flush();
+    if (this.pendingSaves()) return;
+    const body = { weeks: sectorIds.map((id) => this.weekRef(id, weekStart)) };
+    const request = to === 'published' ? this.api.publish(body) : this.api.close(body);
     request.subscribe({
-      next: () => {
+      next: ({ weeks }) => {
         this.loaded.update((data) => ({
           ...data,
-          weeks: [
-            ...data.weeks.filter(
-              (w) => w.weekStart !== weekStart || !sectorIds.includes(w.sectorId),
-            ),
-            ...sectorIds.map((sectorId) => ({ sectorId, weekStart, status: to })),
-          ],
+          weeks: newestWeeks([...data.weeks, ...weeks]),
         }));
         // Desfazer não pode atravessar uma publicação.
         this.forgetEdits();
         this.toasts.show(this.i18n.t(to === 'published' ? 'board.published' : 'board.closed'));
       },
       // O interceptor já avisou o motivo.
-      error: () => undefined,
+      error: (error: unknown) => {
+        if (errorCode(error) === 'version_conflict') this.reload();
+      },
     });
   }
 }

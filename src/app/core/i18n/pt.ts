@@ -50,6 +50,9 @@ export const pt = {
   'login.manager': 'Escala e aprovações do setor {sector}',
   'login.employee': 'A própria escala e pedidos de troca',
   'login.other': 'Outro funcionário do setor',
+  'login.signIn': 'Entrar',
+  'login.email': 'E-mail',
+  'login.password': 'Senha',
   'login.enter': 'Entrar',
   'login.note':
     'Empresa e pessoas são fictícias. Os dados ficam só neste navegador e cada aba pode usar um perfil diferente.',
@@ -77,6 +80,7 @@ export const pt = {
   'error.invalid': 'Valor inválido.',
 
   'api.unauthorized': 'Sua sessão terminou. Entre de novo.',
+  'api.bad_credentials': 'E-mail ou senha incorretos.',
   'api.forbidden': 'Seu perfil não pode fazer isso.',
   'api.not_found': 'Este registro não existe mais. Atualize a página.',
   'api.invalid': 'A API recusou os dados enviados.',
@@ -84,10 +88,14 @@ export const pt = {
   'api.week_closed': 'Esta semana está fechada e não aceita mudanças.',
   'api.week_not_draft': 'Esta semana já foi publicada.',
   'api.week_not_published': 'Esta semana não está publicada.',
+  'api.version_conflict':
+    'Outra pessoa alterou esta semana depois que você a abriu. Nada foi gravado: refaça a mudança.',
   'api.has_blocks': 'Uma regra da unidade impede esta ação.',
   'api.swap_open': 'Este turno já está em outro pedido de troca.',
   'api.swap_past': 'Só dá para trocar turnos a partir de amanhã.',
   'api.swap_stale': 'Um dos turnos mudou depois do pedido. Peça a troca de novo.',
+  'api.swap_transition': 'Este pedido mudou de situação. Atualize a página.',
+  'api.internal': 'O servidor encontrou um erro. Tente de novo.',
   'api.simulated': 'O servidor não respondeu. Tente de novo.',
 
   'status.draft': 'Rascunho',

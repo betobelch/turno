@@ -49,7 +49,8 @@ it('sessão inválida é encerrada quando a API recusa', async () => {
   await signIn('admin');
   const session = TestBed.inject(Session);
   const user = session.user();
-  if (user) session.start({ token: 'demo.expirado', user });
+  const token = 'demo.expirado';
+  if (user) session.start({ token, refreshToken: token, expiresIn: 900, user });
   await expect(firstValueFrom(TestBed.inject(Api).swaps())).rejects.toBeTruthy();
   expect(session.user()).toBeNull();
 });

@@ -4,7 +4,6 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 import { debounceTime, filter, forkJoin, map } from 'rxjs';
 import { Api } from '../../core/api/api';
-import { Session } from '../../core/auth/session';
 import { CatalogStore } from '../../core/catalog.store';
 import { Clock } from '../../core/clock';
 import { I18n } from '../../core/i18n/i18n';
@@ -32,9 +31,8 @@ export class Reports {
   protected readonly t = this.i18n.t;
 
   private readonly week = weekStartOf(inject(Clock).today());
-  protected readonly ownSector = inject(Session).user()?.sectorId ?? null;
   protected readonly sectorOptions = computed(() =>
-    this.catalog.sectors().map((s) => ({
+    this.catalog.ownSectors().map((s) => ({
       id: s.id,
       label: `${s.name}, ${this.catalog.unitById().get(s.unitId)?.name ?? ''}`,
     })),
@@ -43,7 +41,7 @@ export class Reports {
   protected readonly form = inject(NonNullableFormBuilder).group({
     from: [addDays(this.week, -7), Validators.required],
     to: [addDays(this.week, 6), [Validators.required, endsAfterStart]],
-    sectorId: [this.ownSector ?? this.catalog.sectors()[0]?.id ?? ''],
+    sectorId: [this.catalog.ownSectors()[0]?.id ?? ''],
   });
   protected readonly c = this.form.controls;
 

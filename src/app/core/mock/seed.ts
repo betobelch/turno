@@ -315,9 +315,9 @@ export function createSeed(today: string, now: string): Database {
 
   const sectorIds = sectors.map((s) => s.id);
   const weeks: WeekSchedule[] = sectorIds.flatMap((sectorId) => [
-    { sectorId, weekStart: addDays(week, -7), status: 'closed' as const },
-    { sectorId, weekStart: week, status: 'published' as const },
-    { sectorId, weekStart: nextWeek, status: 'published' as const },
+    { sectorId, weekStart: addDays(week, -7), status: 'closed' as const, version: 1 },
+    { sectorId, weekStart: week, status: 'published' as const, version: 1 },
+    { sectorId, weekStart: nextWeek, status: 'published' as const, version: 1 },
   ]);
   const audit: AuditEntry[] = weeks
     .filter((w) => w.sectorId === 'norte-operacao')
@@ -330,6 +330,8 @@ export function createSeed(today: string, now: string): Database {
       subject: 'Operação',
       detail: '',
       date: w.weekStart,
+      before: null,
+      after: null,
     }));
 
   return structuredClone({

@@ -1,5 +1,5 @@
 import type { ChangeSet } from '../../domain/changes';
-import { applyChange } from '../../domain/changes';
+import { applyChange, touchedBy } from '../../domain/changes';
 import type {
   Assignment,
   AuditAction,
@@ -11,25 +11,33 @@ import type {
   ScheduleStatus,
   SessionUser,
   SwapRequest,
+  WeekSchedule,
 } from '../../domain/models';
 import { createContext } from '../../domain/rules/context';
 import {
+  type ChangeCheck,
   applySwap,
   checkChange,
   checkSwap,
   evaluateEmployee,
   groupByEmployee,
 } from '../../domain/rules/engine';
-import { SWAP_RESULT, type SwapAction, isOpen, swapActions } from '../../domain/swaps';
+import { SWAP_FROM, SWAP_RESULT, type SwapAction, isOpen, swapActions } from '../../domain/swaps';
 import { addDays, wallClock, weekStartOf } from '../../domain/time';
 import type {
   ApiErrorCode,
   Catalog,
+  ChangeResult,
   CollectionName,
   DemoAccount,
+  LoginResponse,
   NewSwap,
+  ScheduleChange,
+  WeekRef,
   WeekTransition,
+  WeeksResult,
 } from '../api/contracts';
+import { DEMO_PASSWORD } from './demo';
 import { type Database, createSeed, defaultRules } from './seed';
 
 export interface MockRequest {
@@ -106,12 +114,15 @@ export class MockBackend {
       handle: ({ db }) => this.accounts(db),
     },
     { method: 'POST', path: '/auth/login', roles: 'public', handle: (c) => this.login(c) },
+    { method: 'POST', path: '/auth/refresh', roles: 'public', handle: (c) => this.refresh(c) },
+    { method: 'POST', path: '/auth/logout', roles: 'public', handle: () => null },
     { method: 'GET', path: '/auth/me', roles: ANYONE, handle: ({ user }) => user },
     { method: 'POST', path: '/demo/reset', roles: 'public', handle: () => this.reset() },
 
     { method: 'GET', path: '/catalog', roles: ANYONE, handle: (c) => this.catalog(c) },
-    { method: 'GET', path: '/employees', roles: STAFF, handle: (c) => this.searchEmployees(c) },
     ...COLLECTIONS.flatMap((name): Route[] => [
+      { method: 'GET', path: `/${name}`, roles: STAFF, handle: (c) => this.list(c, name) },
+      { method: 'GET', path: `/${name}/:id`, roles: STAFF, handle: (c) => this.read(c, name) },
       { method: 'POST', path: `/${name}`, roles: ADMIN, handle: (c) => this.create(c, name) },
       { method: 'PUT', path: `/${name}/:id`, roles: ADMIN, handle: (c) => this.update(c, name) },
       { method: 'DELETE', path: `/${name}/:id`, roles: ADMIN, handle: (c) => this.remove(c, name) },
@@ -120,6 +131,7 @@ export class MockBackend {
 
     { method: 'GET', path: '/schedule', roles: ANYONE, handle: (c) => this.schedule(c) },
     { method: 'POST', path: '/schedule/changes', roles: STAFF, handle: (c) => this.change(c) },
+    { method: 'POST', path: '/schedule/validate', roles: STAFF, handle: (c) => this.validate(c) },
     {
       method: 'POST',
       path: '/schedule/publish',
@@ -186,11 +198,29 @@ export class MockBackend {
     const operation = db.sectors.find((s) => s.id === 'norte-operacao') ?? db.sectors[0];
     const sectorName = operation?.name ?? null;
     return [
-      { id: 'admin', name: 'Otávio Lemos', role: 'admin', sectorName: null },
-      { id: 'manager', name: 'Marina Teixeira', role: 'manager', sectorName },
+      {
+        id: 'admin',
+        email: 'admin@turno.example',
+        name: 'Otávio Lemos',
+        role: 'admin',
+        sectorName: null,
+      },
+      {
+        id: 'manager',
+        email: 'gestora.norte@turno.example',
+        name: 'Marina Teixeira',
+        role: 'manager',
+        sectorName,
+      },
       ...db.employees
         .filter((e) => e.sectorId === operation?.id)
-        .map((e) => ({ id: e.id, name: e.name, role: 'employee' as const, sectorName })),
+        .map((e) => ({
+          id: e.id,
+          email: `${normalize(e.name).replaceAll(' ', '.')}@turno.example`,
+          name: e.name,
+          role: 'employee' as const,
+          sectorName,
+        })),
     ];
   }
 
@@ -199,20 +229,38 @@ export class MockBackend {
     const account = this.accounts(db).find((a) => a.id === id);
     if (!account) return null;
     const employee = db.employees.find((e) => e.id === account.id);
+    const sectorId = employee?.sectorId ?? (account.role === 'manager' ? 'norte-operacao' : null);
     return {
       id: account.id,
       name: account.name,
       role: account.role,
-      sectorId: employee?.sectorId ?? (account.role === 'manager' ? 'norte-operacao' : null),
+      sectorId,
+      sectorIds: sectorId ? [sectorId] : [],
       employeeId: employee?.id ?? null,
     };
   }
 
-  private login({ db, body }: Call) {
-    const token = `demo.${(body as { accountId?: string } | null)?.accountId}`;
+  private login({ db, body }: Call): LoginResponse {
+    const { email = '', password } = (body ?? {}) as { email?: string; password?: string };
+    const account = this.accounts(db).find((a) => a.email === email.trim().toLowerCase());
+    if (!account || password !== DEMO_PASSWORD) throw new ApiFailure(401, 'bad_credentials');
+    return this.open(db, `demo.${account.id}`);
+  }
+
+  /** O token do simulador não vence: renovar devolve o mesmo. */
+  private refresh({ db, body }: Call): LoginResponse {
+    return this.open(db, (body as { refreshToken?: string } | null)?.refreshToken ?? '');
+  }
+
+  private open(db: Database, token: string): LoginResponse {
     const user = this.userOf(db, token);
     if (!user) throw new ApiFailure(401, 'unauthorized');
-    return { token, user };
+    return { token, refreshToken: token, expiresIn: 900, user };
+  }
+
+  /** O administrador alcança todos os setores; os outros, só os seus. */
+  private reaches(user: SessionUser, sectorId: Id | undefined): boolean {
+    return user.role === 'admin' || (!!sectorId && user.sectorIds.includes(sectorId));
   }
 
   // Cadastros ----------------------------------------------------------------------------------
@@ -220,11 +268,20 @@ export class MockBackend {
   private catalog({ db, user }: Call): Catalog {
     const { units, sectors, posts, skills, shifts, needs, rules } = db;
     if (user.role !== 'employee') {
-      return { units, sectors, posts, skills, shifts, needs, rules, employees: db.employees };
+      return {
+        units,
+        sectors,
+        posts,
+        skills,
+        shifts,
+        rules,
+        needs: needs.filter((n) => this.reaches(user, sectorOfPost(db, n.postId))),
+        employees: db.employees.filter((e) => this.reaches(user, e.sectorId)),
+      };
     }
     // Colegas veem só nome e cargo: bloqueios e folgas fixas são de cada um.
     const employees = db.employees
-      .filter((e) => e.sectorId === user.sectorId)
+      .filter((e) => this.reaches(user, e.sectorId))
       .map((e) =>
         e.id === user.employeeId
           ? e
@@ -233,14 +290,37 @@ export class MockBackend {
     return { units, sectors, posts, skills, shifts, needs: [], rules: [], employees };
   }
 
-  private searchEmployees({ db, user, query }: Call) {
-    const term = normalize(query['q'] ?? '');
-    return db.employees.filter(
-      (e) =>
-        (user.role === 'admin' || e.sectorId === user.sectorId) &&
-        (!query['sectorId'] || e.sectorId === query['sectorId']) &&
-        normalize(`${e.name} ${e.role}`).includes(term),
+  /** Os cadastros que a pessoa alcança. O gestor não vê gente nem cobertura de outros setores. */
+  private visible({ db, user }: Call, name: CollectionName) {
+    if (name === 'employees') return db.employees.filter((e) => this.reaches(user, e.sectorId));
+    if (name === 'needs') {
+      return db.needs.filter((n) => this.reaches(user, sectorOfPost(db, n.postId)));
+    }
+    return db[name];
+  }
+
+  private list(call: Call, name: CollectionName) {
+    const { q = '', page = '0', size = '100', sort, ...filters } = call.query;
+    const [field = '', direction] = sort?.split(',') ?? [];
+    const term = normalize(q);
+    const items = (this.visible(call, name) as unknown as Record<string, unknown>[]).filter(
+      (item) =>
+        normalize(`${item['name'] ?? ''} ${item['role'] ?? ''}`).includes(term) &&
+        Object.entries(filters).every(([key, value]) => !value || item[key] === value),
     );
+    if (field) {
+      const sign = direction === 'desc' ? -1 : 1;
+      const text = (item: Record<string, unknown>) => String(item[field] ?? '');
+      items.sort((a, b) => sign * text(a).localeCompare(text(b), 'pt-BR', { numeric: true }));
+    }
+    return items.slice(Number(page) * Number(size), (Number(page) + 1) * Number(size));
+  }
+
+  private read(call: Call, name: CollectionName) {
+    const list = this.visible(call, name) as { id: Id }[];
+    const item = list.find((i) => i.id === call.params['id']);
+    if (!item) throw new ApiFailure(404, 'not_found');
+    return item;
   }
 
   private create(call: Call, name: CollectionName) {
@@ -309,10 +389,7 @@ export class MockBackend {
     const { unitId, from = '', to = '' } = query as { unitId?: string; from?: string; to?: string };
     const sectorIds = new Set(
       db.sectors
-        .filter(
-          (s) =>
-            (!unitId || s.unitId === unitId) && (user.role === 'admin' || s.id === user.sectorId),
-        )
+        .filter((s) => (!unitId || s.unitId === unitId) && this.reaches(user, s.id))
         .map((s) => s.id),
     );
     const sectorByEmployee = new Map(db.employees.map((e) => [e.id, e.sectorId]));
@@ -333,31 +410,92 @@ export class MockBackend {
     };
   }
 
-  private change(call: Call) {
-    const { db, user } = call;
+  /** Confere o alcance e devolve os turnos tocados, como estavam e como ficam. */
+  private touched({ db, user }: Call, change: ChangeSet): Assignment[] {
+    const touched = touchedBy(db.assignments, change);
+    for (const { employeeId } of touched) {
+      const sectorId = this.sectorOf(db, employeeId);
+      if (!sectorId) throw new ApiFailure(422, 'invalid');
+      if (!this.reaches(user, sectorId)) throw new ApiFailure(403, 'forbidden');
+    }
+    return touched;
+  }
+
+  private validate(call: Call): ChangeCheck {
+    const { db } = call;
     const change = call.body as ChangeSet;
-    const ids = new Set([...change.removals, ...change.upserts.map((a) => a.id)]);
-    const previous = db.assignments.filter((a) => ids.has(a.id));
-    const touched = [...previous, ...change.upserts];
+    const people = this.touched(call, change).map((a) => a.employeeId);
+    return checkChange(
+      createContext(db),
+      db.assignments,
+      applyChange(db.assignments, change),
+      people,
+    );
+  }
+
+  private weekOf(db: Database, sectorId: Id, weekStart: IsoDate): WeekSchedule | undefined {
+    return db.weeks.find((w) => w.sectorId === sectorId && w.weekStart === weekStart);
+  }
+
+  /** Quem grava precisa ter visto a versão atual: outra aba pode ter mudado a semana. */
+  private assertCurrent(db: Database, seen: readonly WeekRef[], sectorId: Id, start: IsoDate) {
+    const ref = seen.find((w) => w.sectorId === sectorId && w.weekStart === start);
+    if (!ref) throw new ApiFailure(422, 'invalid');
+    if (ref.version !== (this.weekOf(db, sectorId, start)?.version ?? null)) {
+      throw new ApiFailure(409, 'version_conflict');
+    }
+  }
+
+  private advance(db: Database, sectorId: Id, weekStart: IsoDate, to?: ScheduleStatus) {
+    const old = this.weekOf(db, sectorId, weekStart);
+    const week: WeekSchedule = {
+      sectorId,
+      weekStart,
+      status: to ?? old?.status ?? 'draft',
+      version: old ? old.version + 1 : 0,
+    };
+    db.weeks = [...db.weeks.filter((w) => w !== old), week];
+    return week;
+  }
+
+  private change(call: Call): ChangeResult {
+    const { db } = call;
+    const change = call.body as ScheduleChange;
+    const touched = this.touched(call, change);
+    const previous = touched.slice(0, touched.length - change.upserts.length);
+    const weeks = new Map(
+      touched.map((a) => {
+        const sectorId = this.sectorOf(db, a.employeeId) as Id;
+        const weekStart = weekStartOf(a.date);
+        return [`${sectorId}|${weekStart}`, { sectorId, weekStart }];
+      }),
+    );
+    const saved = new Map(previous.map((a) => [a.id, JSON.stringify(a)]));
+    // A resposta anterior se perdeu e a mesma gravação voltou: já está feita.
+    const repeated =
+      !change.removals.some((id) => saved.has(id)) &&
+      change.upserts.every((a) => saved.get(a.id) === JSON.stringify(a));
+    if (repeated) {
+      const current = [...weeks.values()].flatMap(
+        (w) => this.weekOf(db, w.sectorId, w.weekStart) ?? [],
+      );
+      return { weeks: current, violations: [] };
+    }
+    for (const w of weeks.values()) {
+      this.assertCurrent(db, change.weeks ?? [], w.sectorId, w.weekStart);
+    }
     let touchesPublished = false;
     for (const assignment of touched) {
       const sectorId = this.sectorOf(db, assignment.employeeId);
-      if (!sectorId) throw new ApiFailure(422, 'invalid');
-      if (user.role === 'manager' && sectorId !== user.sectorId) {
-        throw new ApiFailure(403, 'forbidden');
-      }
       const status = this.statusOf(db, sectorId, assignment.date);
       if (status === 'closed') throw new ApiFailure(409, 'week_closed');
       touchesPublished ||= status === 'published';
     }
     const next = applyChange(db.assignments, change);
     // No rascunho dá para deixar um conflito para depois. Na escala publicada, não.
-    if (touchesPublished) {
-      const people = touched.map((a) => a.employeeId);
-      if (!checkChange(createContext(db), db.assignments, next, people).allowed) {
-        throw new ApiFailure(422, 'has_blocks');
-      }
-    }
+    const people = touched.map((a) => a.employeeId);
+    const check = checkChange(createContext(db), db.assignments, next, people);
+    if (touchesPublished && !check.allowed) throw new ApiFailure(422, 'has_blocks');
     db.assignments = next;
     const before = new Map(previous.map((a) => [a.id, a]));
     for (const assignment of change.upserts) {
@@ -366,19 +504,23 @@ export class MockBackend {
     }
     const kept = new Set(change.upserts.map((a) => a.id));
     for (const old of previous) if (!kept.has(old.id)) this.logShift(call, 'shift.removed', old);
+    return {
+      weeks: [...weeks.values()].map((w) => this.advance(db, w.sectorId, w.weekStart)),
+      violations: check.violations,
+    };
   }
 
-  private transition(call: Call, from: ScheduleStatus, to: ScheduleStatus) {
+  private transition(call: Call, from: ScheduleStatus, to: ScheduleStatus): WeeksResult {
     const { db, user } = call;
-    const { sectorIds, weekStart } = call.body as WeekTransition;
+    const { weeks } = call.body as WeekTransition;
     const context = createContext(db);
     const groups = groupByEmployee(db.assignments);
-    for (const sectorId of sectorIds) {
-      if (user.role === 'manager' && sectorId !== user.sectorId)
-        throw new ApiFailure(403, 'forbidden');
+    for (const { sectorId, weekStart } of weeks) {
+      if (!this.reaches(user, sectorId)) throw new ApiFailure(403, 'forbidden');
       if (this.statusOf(db, sectorId, weekStart) !== from) {
         throw new ApiFailure(409, from === 'draft' ? 'week_not_draft' : 'week_not_published');
       }
+      this.assertCurrent(db, weeks, sectorId, weekStart);
       const weekEnd = addDays(weekStart, 6);
       const blocked = db.employees
         .filter((e) => e.sectorId === sectorId)
@@ -386,15 +528,15 @@ export class MockBackend {
         .some((v) => v.severity === 'block' && v.date >= weekStart && v.date <= weekEnd);
       if (to === 'published' && blocked) throw new ApiFailure(422, 'has_blocks');
     }
-    for (const sectorId of sectorIds) {
-      db.weeks = db.weeks.filter((w) => w.sectorId !== sectorId || w.weekStart !== weekStart);
-      db.weeks.push({ sectorId, weekStart, status: to });
+    const moved = weeks.map(({ sectorId, weekStart }) => {
       this.log(call, to === 'published' ? 'week.published' : 'week.closed', {
         subject: db.sectors.find((s) => s.id === sectorId)?.name ?? '',
         sectorId,
         date: weekStart,
       });
-    }
+      return this.advance(db, sectorId, weekStart, to);
+    });
+    return { weeks: moved };
   }
 
   // Trocas -------------------------------------------------------------------------------------
@@ -402,7 +544,7 @@ export class MockBackend {
   private swaps({ db, user }: Call): SwapRequest[] {
     return db.swaps.filter((s) => {
       if (user.role === 'admin') return true;
-      if (this.sectorOf(db, s.requesterId) !== user.sectorId) return false;
+      if (!this.reaches(user, this.sectorOf(db, s.requesterId))) return false;
       return (
         user.role === 'manager' ||
         s.requesterId === user.employeeId ||
@@ -424,7 +566,7 @@ export class MockBackend {
     }
     for (const a of other ? [assignment, other] : [assignment]) {
       const sectorId = this.sectorOf(db, a.employeeId);
-      if (sectorId !== user.sectorId) throw new ApiFailure(403, 'forbidden');
+      if (!this.reaches(user, sectorId)) throw new ApiFailure(403, 'forbidden');
       if (this.statusOf(db, sectorId, a.date) !== 'published') {
         throw new ApiFailure(409, 'week_not_published');
       }
@@ -454,9 +596,13 @@ export class MockBackend {
     const swap = db.swaps.find((s) => s.id === params['id']);
     const action = params['action'] as SwapAction;
     if (!swap || !(action in SWAP_RESULT)) throw new ApiFailure(404, 'not_found');
-    if (!swapActions(swap, user, this.sectorOf(db, swap.requesterId)).includes(action)) {
+    // Primeiro quem pode; depois, se a ação ainda cabe na situação do pedido.
+    const [status = swap.status] = SWAP_FROM[action];
+    const sectorId = this.sectorOf(db, swap.requesterId);
+    if (!swapActions({ ...swap, status }, user, sectorId).includes(action)) {
       throw new ApiFailure(403, 'forbidden');
     }
+    if (!SWAP_FROM[action].includes(swap.status)) throw new ApiFailure(409, 'swap_transition');
     if (action === 'accept' || action === 'approve') this.assertFresh(db, swap);
     if (action === 'accept' && swap.type === 'offer') swap.colleagueId = user.employeeId;
     if (action === 'approve') {
@@ -464,6 +610,10 @@ export class MockBackend {
         throw new ApiFailure(422, 'has_blocks');
       }
       db.assignments = applySwap(db.assignments, swap);
+      const starts = [swap.assignment, swap.colleagueAssignment].flatMap((a) =>
+        a ? [weekStartOf(a.date)] : [],
+      );
+      for (const start of new Set(starts)) this.advance(db, sectorId as Id, start);
     }
     swap.status = SWAP_RESULT[action];
     this.logSwap(call, `swap.${SWAP_RESULT[action]}` as AuditAction, swap);
@@ -494,7 +644,7 @@ export class MockBackend {
     const group = query['group'];
     const items = db.audit.filter(
       (e) =>
-        (user.role === 'admin' || e.sectorId === user.sectorId) &&
+        (user.role === 'admin' || (!!e.sectorId && user.sectorIds.includes(e.sectorId))) &&
         (!group || e.action.startsWith(`${group}.`)),
     );
     const offset = Number(query['offset'] ?? 0);
@@ -512,6 +662,8 @@ export class MockBackend {
       sectorId: null,
       detail: '',
       date: null,
+      before: null,
+      after: null,
       ...entry,
     });
     if (call.db.audit.length > MAX_AUDIT) call.db.audit.splice(0, call.db.audit.length - MAX_AUDIT);
@@ -573,6 +725,10 @@ function match(pattern: string, path: string): Record<string, string> | null {
     else if (part !== value) return null;
   }
   return params;
+}
+
+function sectorOfPost(db: Database, postId: Id): Id | undefined {
+  return db.posts.find((p) => p.id === postId)?.sectorId;
 }
 
 function labelOf(db: Database, item: object): string {

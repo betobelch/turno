@@ -93,6 +93,8 @@ export interface WeekSchedule {
   sectorId: Id;
   weekStart: IsoDate;
   status: ScheduleStatus;
+  /** Sobe a cada mudança. Quem grava diz qual versão estava vendo. */
+  version: number;
 }
 
 export type Severity = 'block' | 'warn';
@@ -159,8 +161,9 @@ export interface SessionUser {
   id: Id;
   name: string;
   role: Role;
-  /** Setor do gestor ou do funcionário. O administrador vê todos. */
+  /** O primeiro setor do gestor, ou o do funcionário. O administrador vê todos. */
   sectorId: Id | null;
+  sectorIds: Id[];
   employeeId: Id | null;
 }
 
@@ -191,4 +194,7 @@ export interface AuditEntry {
   subject: string;
   detail: string;
   date: IsoDate | null;
+  /** Valores antigos e novos. Só o servidor real os guarda. */
+  before: unknown;
+  after: unknown;
 }

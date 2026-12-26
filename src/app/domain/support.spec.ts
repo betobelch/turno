@@ -149,10 +149,10 @@ describe('ações em um pedido de troca', () => {
   } satisfies SwapRequest;
   const person = (employeeId: string) => ({
     role: 'employee' as const,
-    sectorId: 'setor',
+    sectorIds: ['setor'],
     employeeId,
   });
-  const manager = { role: 'manager' as const, sectorId: 'setor', employeeId: null };
+  const manager = { role: 'manager' as const, sectorIds: ['setor'], employeeId: null };
 
   it('separa quem pede, quem responde e quem aprova', () => {
     expect(swapActions(swap, person('ana'), 'setor')).toEqual(['cancel']);
@@ -171,6 +171,6 @@ describe('ações em um pedido de troca', () => {
   it('deixa qualquer colega do setor aceitar uma oferta', () => {
     const offer = { ...swap, type: 'offer' as const, colleagueId: null, colleagueAssignment: null };
     expect(swapActions(offer, person('caio'), 'setor')).toEqual(['accept']);
-    expect(swapActions(offer, { ...person('caio'), sectorId: 'outro' }, 'setor')).toEqual([]);
+    expect(swapActions(offer, { ...person('caio'), sectorIds: ['outro'] }, 'setor')).toEqual([]);
   });
 });

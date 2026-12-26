@@ -3,7 +3,7 @@ import { Clock } from '../clock';
 import { type DatabaseStore, MockBackend } from './mock-backend';
 import type { Database } from './seed';
 
-const DB_KEY = 'turno:db:v1';
+const DB_KEY = 'turno:db:v2';
 const SETTINGS_KEY = 'turno:simulacao';
 
 export interface SimulationSettings {

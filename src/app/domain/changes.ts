@@ -11,6 +11,12 @@ export function applyChange(assignments: readonly Assignment[], change: ChangeSe
   return [...assignments.filter((a) => !touched.has(a.id)), ...change.upserts];
 }
 
+/** Turnos que a edição toca, como estavam e como ficam. */
+export function touchedBy(assignments: readonly Assignment[], change: ChangeSet): Assignment[] {
+  const ids = new Set([...change.removals, ...change.upserts.map((a) => a.id)]);
+  return [...assignments.filter((a) => ids.has(a.id)), ...change.upserts];
+}
+
 export function invertChange(assignments: readonly Assignment[], change: ChangeSet): ChangeSet {
   const touched = new Set([...change.removals, ...change.upserts.map((a) => a.id)]);
   const previous = assignments.filter((a) => touched.has(a.id));

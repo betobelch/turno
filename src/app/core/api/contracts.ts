@@ -1,3 +1,4 @@
+import type { ChangeSet } from '../../domain/changes';
 import type {
   Assignment,
   AuditEntry,
@@ -13,6 +14,7 @@ import type {
   ShiftTemplate,
   Skill,
   Unit,
+  Violation,
   WeekSchedule,
 } from '../../domain/models';
 
@@ -37,13 +39,33 @@ export interface ScheduleResponse {
   weeks: WeekSchedule[];
 }
 
-export interface WeekTransition {
-  sectorIds: Id[];
+/** A semana e a versão que a pessoa estava vendo. Nula se ela ainda não tem registro. */
+export interface WeekRef {
+  sectorId: Id;
   weekStart: IsoDate;
+  version: number | null;
+}
+
+export interface ScheduleChange extends ChangeSet {
+  weeks: WeekRef[];
+}
+
+export interface ChangeResult {
+  weeks: WeekSchedule[];
+  violations: Violation[];
+}
+
+export interface WeekTransition {
+  weeks: WeekRef[];
+}
+
+export interface WeeksResult {
+  weeks: WeekSchedule[];
 }
 
 export interface DemoAccount {
   id: Id;
+  email: string;
   name: string;
   role: Role;
   sectorName: string | null;
@@ -51,6 +73,10 @@ export interface DemoAccount {
 
 export interface LoginResponse {
   token: string;
+  /** Vale uma vez: cada renovação devolve outro. */
+  refreshToken: string;
+  /** Segundos até o token vencer. */
+  expiresIn: number;
   user: SessionUser;
 }
 
@@ -67,6 +93,7 @@ export interface AuditPage {
 
 export type ApiErrorCode =
   | 'unauthorized'
+  | 'bad_credentials'
   | 'forbidden'
   | 'not_found'
   | 'invalid'
@@ -74,12 +101,17 @@ export type ApiErrorCode =
   | 'week_closed'
   | 'week_not_draft'
   | 'week_not_published'
+  | 'version_conflict'
   | 'has_blocks'
   | 'swap_open'
   | 'swap_past'
   | 'swap_stale'
+  | 'swap_transition'
+  | 'internal'
   | 'simulated';
 
 export interface ApiErrorBody {
   code: ApiErrorCode;
+  /** Explicação em português, com nomes e datas. Só o servidor real manda. */
+  detail?: string;
 }

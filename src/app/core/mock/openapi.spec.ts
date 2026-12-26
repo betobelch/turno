@@ -9,7 +9,7 @@ interface Schema {
 }
 
 const contract = parse(readFileSync('docs/openapi.yaml', 'utf8')) as {
-  paths: Record<string, Record<string, unknown>>;
+  paths: Record<string, Record<string, { 'x-so-no'?: string }>>;
   components: { schemas: Record<string, Schema> };
 };
 
@@ -19,7 +19,7 @@ it('o simulador e o contrato OpenAPI têm as mesmas rotas', () => {
   const collections = ['units', 'sectors', 'posts', 'skills', 'employees', 'shifts', 'needs'];
   const documented = Object.entries(contract.paths).flatMap(([path, item]) =>
     Object.keys(item)
-      .filter((key) => key !== 'parameters')
+      .filter((key) => key !== 'parameters' && item[key]?.['x-so-no'] !== 'servidor')
       .flatMap((method) =>
         (path.includes('{collection}') ? collections : ['']).map(
           (name) => `${method.toUpperCase()} ${path.replace('{collection}', name)}`,

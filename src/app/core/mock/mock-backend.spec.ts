@@ -1,8 +1,15 @@
 import { createContext } from '../../domain/rules/context';
 import { evaluateSchedule } from '../../domain/rules/engine';
-import { addDays, eachDay } from '../../domain/time';
+import { addDays, eachDay, weekStartOf } from '../../domain/time';
 import type { Assignment, SwapRequest } from '../../domain/models';
-import type { AuditPage, Catalog, ScheduleResponse } from '../api/contracts';
+import type {
+  AuditPage,
+  Catalog,
+  ChangeResult,
+  LoginResponse,
+  ScheduleResponse,
+} from '../api/contracts';
+import { DEMO_PASSWORD } from './demo';
 import { MockBackend } from './mock-backend';
 import { type Database, createSeed } from './seed';
 
@@ -29,7 +36,23 @@ function setup() {
       });
       return { status, data: data as T, code: (data as { code?: string } | null)?.code };
     };
+  /** Grava dizendo a versão atual de cada semana, como o quadro faz. */
+  const save = (user: ReturnType<typeof as>, upserts: Assignment[], removals: string[] = []) => {
+    const all = as('admin')<ScheduleResponse>('GET', '/schedule', null, {
+      from: '2026-12-01',
+      to: '2027-02-28',
+    }).data;
+    const touched = [...upserts, ...all.assignments.filter((a) => removals.includes(a.id))];
+    const weeks = touched.map((a) => {
+      const sectorId = a.employeeId.replace(/-\d+$/, '');
+      const weekStart = weekStartOf(a.date);
+      const found = all.weeks.find((w) => w.sectorId === sectorId && w.weekStart === weekStart);
+      return { sectorId, weekStart, version: found?.version ?? null };
+    });
+    return user<ChangeResult>('POST', '/schedule/changes', { upserts, removals, weeks });
+  };
   return {
+    save,
     admin: as('admin'),
     manager: as('manager'),
     caio: as('norte-operacao-01'),
@@ -74,7 +97,7 @@ describe('perfis', () => {
   });
 
   it('limita o gestor ao próprio setor', () => {
-    const { manager, admin } = setup();
+    const { manager, admin, save } = setup();
     const south = {
       id: 'x',
       employeeId: 'sul-operacao-01',
@@ -82,9 +105,9 @@ describe('perfis', () => {
       shiftId: 'manha',
       postId: 'sul-patio',
     };
-    const change = { upserts: [south], removals: [] };
-    expect(manager('POST', '/schedule/changes', change).code).toBe('forbidden');
-    expect(admin('POST', '/schedule/changes', change).status).toBe(200);
+    expect(save(manager, [south]).code).toBe('forbidden');
+    expect(save(admin, [south]).status).toBe(200);
+    expect(manager<Catalog>('GET', '/catalog').data.employees).toHaveLength(12);
   });
 });
 
@@ -98,9 +121,8 @@ describe('situação da semana', () => {
   });
 
   it('não altera semana fechada nem deixa conflito entrar na publicada', () => {
-    const { manager } = setup();
-    const put = (a: Assignment) =>
-      manager('POST', '/schedule/changes', { upserts: [a], removals: [] });
+    const { manager, save } = setup();
+    const put = (a: Assignment) => save(manager, [a]);
     expect(put(shift('2026-12-26')).code).toBe('week_closed');
     // Caio trabalha na sexta de manhã: uma tarde no mesmo dia não dá o descanso.
     expect(put(shift('2027-01-08', 'tarde')).code).toBe('has_blocks');
@@ -109,13 +131,40 @@ describe('situação da semana', () => {
 
   it('só publica sem bloqueios, uma vez, e depois fecha', () => {
     const { manager } = setup();
-    const week = (weekStart: string) => ({ sectorIds: ['norte-operacao'], weekStart });
-    expect(manager('POST', '/schedule/publish', week(DRAFT)).code).toBe('has_blocks');
-    expect(manager('POST', '/schedule/publish', week(NEXT)).code).toBe('week_not_draft');
-    const empty = week(addDays(DRAFT, 7));
-    expect(manager('POST', '/schedule/publish', empty).status).toBe(200);
-    expect(manager('POST', '/schedule/close', empty).status).toBe(200);
-    expect(manager('POST', '/schedule/close', empty).code).toBe('week_not_published');
+    const week = (weekStart: string, version: number | null) => ({
+      weeks: [{ sectorId: 'norte-operacao', weekStart, version }],
+    });
+    expect(manager('POST', '/schedule/publish', week(DRAFT, null)).code).toBe('has_blocks');
+    expect(manager('POST', '/schedule/publish', week(NEXT, 1)).code).toBe('week_not_draft');
+    const empty = (version: number | null) => week(addDays(DRAFT, 7), version);
+    expect(manager('POST', '/schedule/publish', empty(null)).status).toBe(200);
+    expect(manager('POST', '/schedule/close', empty(null)).code).toBe('version_conflict');
+    expect(manager('POST', '/schedule/close', empty(0)).status).toBe(200);
+    expect(manager('POST', '/schedule/close', empty(1)).code).toBe('week_not_published');
+  });
+
+  it('recusa a gravação de quem viu uma versão antiga, e aceita a repetida', () => {
+    const { manager, admin } = setup();
+    const change = (date: string, version: number | null) => ({
+      upserts: [shift(date)],
+      removals: [],
+      weeks: [{ sectorId: 'norte-operacao', weekStart: '2027-01-18', version }],
+    });
+    const first = change('2027-01-18', null);
+    expect(admin<ChangeResult>('POST', '/schedule/changes', first).data.weeks[0]?.version).toBe(0);
+    expect(manager('POST', '/schedule/changes', change('2027-01-19', null)).code).toBe(
+      'version_conflict',
+    );
+    // A mesma gravação de novo, como quando a resposta se perde no caminho.
+    expect(admin<ChangeResult>('POST', '/schedule/changes', first).data.weeks[0]?.version).toBe(0);
+    expect(manager('POST', '/schedule/changes', change('2027-01-19', 0)).status).toBe(200);
+  });
+
+  it('valida uma mudança sem gravar', () => {
+    const { manager } = setup();
+    const late = { upserts: [shift('2027-01-08', 'tarde')], removals: [] };
+    const { data } = manager<{ allowed: boolean }>('POST', '/schedule/validate', late);
+    expect(data.allowed).toBe(false);
   });
 });
 
@@ -129,7 +178,8 @@ describe('trocas', () => {
   it('passa por pedido, aceite e aprovação, e muda a escala e o histórico', () => {
     const { caio, rosana, manager } = setup();
     const { data: swap } = caio<SwapRequest>('POST', '/swaps', ask);
-    expect(manager('POST', `/swaps/${swap.id}/approve`).code).toBe('forbidden');
+    expect(manager('POST', `/swaps/${swap.id}/approve`).code).toBe('swap_transition');
+    expect(caio('POST', `/swaps/${swap.id}/approve`).code).toBe('forbidden');
     expect(rosana('POST', `/swaps/${swap.id}/accept`).status).toBe(200);
     expect(manager('POST', `/swaps/${swap.id}/approve`).status).toBe(200);
 
@@ -156,7 +206,7 @@ describe('trocas', () => {
   });
 
   it('recusa pedido repetido, turno passado e turno que mudou depois do pedido', () => {
-    const { caio, manager } = setup();
+    const { caio, manager, save } = setup();
     expect(caio('POST', '/swaps', ask).status).toBe(200);
     expect(caio('POST', '/swaps', ask).code).toBe('swap_open');
     const today = {
@@ -165,10 +215,7 @@ describe('trocas', () => {
       colleagueAssignmentId: null,
     };
     expect(caio('POST', '/swaps', today).code).toBe('swap_past');
-    manager('POST', '/schedule/changes', {
-      upserts: [],
-      removals: ['a-norte-operacao-02-2027-01-06'],
-    });
+    save(manager, [], ['a-norte-operacao-02-2027-01-06']);
     expect(manager('POST', '/swaps/s-2/approve').code).toBe('swap_stale');
   });
 });
@@ -181,7 +228,20 @@ it('não exclui cadastro em uso', () => {
   expect(admin('DELETE', `/skills/${data.id}`).status).toBe(200);
 });
 
+it('entra só com a senha certa', () => {
+  const { nobody } = setup();
+  const email = 'caio.nogueira@turno.example';
+  expect(nobody('POST', '/auth/login', { email, password: 'x' }).code).toBe('bad_credentials');
+  const { status, data } = nobody<LoginResponse>('POST', '/auth/login', {
+    email,
+    password: DEMO_PASSWORD,
+  });
+  expect([status, data.user.name]).toEqual([200, 'Caio Nogueira']);
+});
+
 it('busca funcionário sem depender de acento', () => {
   const { admin } = setup();
   expect(admin<unknown[]>('GET', '/employees', null, { q: 'livia' }).data).toHaveLength(1);
+  const page = { sort: 'name,desc', size: '3', page: '1' };
+  expect(admin<unknown[]>('GET', '/employees', null, page).data).toHaveLength(3);
 });

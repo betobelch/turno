@@ -4,17 +4,23 @@ import type { Observable } from 'rxjs';
 import type { ChangeSet } from '../../domain/changes';
 import type { Employee, Id, IsoDate, RuleSetting, SwapRequest } from '../../domain/models';
 import type { SwapAction } from '../../domain/swaps';
-import { API, QUIET } from '../http/interceptors';
+import type { ChangeCheck } from '../../domain/rules/engine';
+import { API, BACKGROUND, QUIET } from '../http/interceptors';
 import type {
   AuditPage,
   Catalog,
+  ChangeResult,
   CollectionName,
   DemoAccount,
   LoginResponse,
   NewSwap,
+  ScheduleChange,
   ScheduleResponse,
   WeekTransition,
+  WeeksResult,
 } from './contracts';
+
+const quiet = () => new HttpContext().set(QUIET, true);
 
 /** Cliente tipado da API. É o único lugar que conhece os endereços. */
 @Injectable({ providedIn: 'root' })
@@ -25,8 +31,25 @@ export class Api {
     return this.http.get<DemoAccount[]>(`${API}/auth/accounts`);
   }
 
-  login(accountId: Id): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${API}/auth/login`, { accountId });
+  /** A tela de entrada mostra o próprio erro. */
+  login(email: string, password: string): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>(
+      `${API}/auth/login`,
+      { email, password },
+      { context: quiet() },
+    );
+  }
+
+  refresh(refreshToken: string): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>(
+      `${API}/auth/refresh`,
+      { refreshToken },
+      { context: quiet() },
+    );
+  }
+
+  logout(refreshToken: string): Observable<null> {
+    return this.http.post<null>(`${API}/auth/logout`, { refreshToken }, { context: quiet() });
   }
 
   resetDemo(): Observable<null> {
@@ -38,7 +61,9 @@ export class Api {
   }
 
   searchEmployees(q: string, sectorId: string): Observable<Employee[]> {
-    return this.http.get<Employee[]>(`${API}/employees`, { params: { q, sectorId } });
+    return this.http.get<Employee[]>(`${API}/employees`, {
+      params: { q, sectorId, size: 200 },
+    });
   }
 
   save<T extends { id: Id }>(name: CollectionName, item: Omit<T, 'id'>, id?: Id): Observable<T> {
@@ -60,18 +85,23 @@ export class Api {
   }
 
   /** Quem chama cuida do erro: o quadro mantém a edição e oferece nova tentativa. */
-  changeSchedule(change: ChangeSet): Observable<null> {
-    return this.http.post<null>(`${API}/schedule/changes`, change, {
-      context: new HttpContext().set(QUIET, true),
+  changeSchedule(change: ScheduleChange): Observable<ChangeResult> {
+    return this.http.post<ChangeResult>(`${API}/schedule/changes`, change, { context: quiet() });
+  }
+
+  /** O parecer do servidor sobre uma mudança, sem gravar. */
+  validateChange(change: ChangeSet): Observable<ChangeCheck> {
+    return this.http.post<ChangeCheck>(`${API}/schedule/validate`, change, {
+      context: quiet().set(BACKGROUND, true),
     });
   }
 
-  publish(body: WeekTransition): Observable<null> {
-    return this.http.post<null>(`${API}/schedule/publish`, body);
+  publish(body: WeekTransition): Observable<WeeksResult> {
+    return this.http.post<WeeksResult>(`${API}/schedule/publish`, body);
   }
 
-  close(body: WeekTransition): Observable<null> {
-    return this.http.post<null>(`${API}/schedule/close`, body);
+  close(body: WeekTransition): Observable<WeeksResult> {
+    return this.http.post<WeeksResult>(`${API}/schedule/close`, body);
   }
 
   swaps(): Observable<SwapRequest[]> {

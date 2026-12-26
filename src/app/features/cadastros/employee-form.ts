@@ -191,13 +191,17 @@ export class EmployeeForm {
       this.c.defaultPostId.setValue(first?.id ?? '');
     });
     if (!this.person) this.c.sectorId.setValue(this.c.sectorId.value);
-    // Um período depende dos outros: qualquer mudança valida todos de novo.
+    // Um período depende dos outros: qualquer mudança valida todos de novo. A validação sobe até
+    // o formulário e avisa a tela, por isso a guarda contra a volta.
+    let checking = false;
     this.c.unavailabilities.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (checking) return;
+      checking = true;
       for (const period of this.c.unavailabilities.controls) {
-        for (const control of Object.values(period.controls)) {
-          control.updateValueAndValidity({ onlySelf: true, emitEvent: false });
-        }
+        period.controls.from.updateValueAndValidity();
+        period.controls.to.updateValueAndValidity();
       }
+      checking = false;
     });
   }
 

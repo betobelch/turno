@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        comando: ['lint', 'typecheck', 'test', 'build']
+        comando: ['lint', 'typecheck', 'test', 'cores']
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

@@ -1,0 +1,59 @@
+// Quadro branco de escala: fundo quente, linhas finas e ímãs coloridos.
+// O tema segue o sistema; [data-theme] no <html> força um dos dois.
+:root {
+  color-scheme: light dark;
+
+  --font-title: 'Red Hat Display Variable', system-ui, sans-serif;
+  --font-ui: 'Red Hat Text Variable', system-ui, sans-serif;
+  --font-mono: 'Red Hat Mono Variable', ui-monospace, monospace;
+
+  --board: light-dark(#f5f4f0, #1d1f22);
+  --surface: light-dark(#ffffff, #26292d);
+  --sunken: light-dark(#eceae4, #17191b);
+  --line: light-dark(#dcdad3, #3a3e43);
+  --line-strong: light-dark(#87857d, #85898f);
+  --ink: light-dark(#202124, #eceae4);
+  --ink-soft: light-dark(#55565a, #b6b8bb);
+
+  // Caneta azul de quadro branco: foco, seleção e o dia de hoje.
+  --pen: light-dark(#1f4e8c, #9cc0ee);
+  --pen-soft: light-dark(#e3ebf5, #2b3a4d);
+  --on-pen: light-dark(#ffffff, #14202e);
+
+  --block: light-dark(#a2341f, #f3a18f);
+  --block-soft: light-dark(#f8e5e0, #47261f);
+  --warn: light-dark(#7f5200, #f0c069);
+  --warn-soft: light-dark(#fbeccd, #41331a);
+  --ok: light-dark(#3f6130, #a9cb93);
+  --ok-soft: light-dark(#e6eedf, #2a3625);
+
+  // Ímãs: a mesma peça nos dois temas, sempre com texto grafite.
+  --magnet-ink: #202124;
+  --mustard: #f2dc9b;
+  --mustard-edge: #a87a08;
+  --terracotta: #efbfa5;
+  --terracotta-edge: #a84a22;
+  --slate: #b4c5d8;
+  --slate-edge: #34516f;
+  --moss: #cdd8b3;
+  --moss-edge: #56692c;
+  --plum: #dcc3dc;
+  --plum-edge: #74406f;
+  --teal: #b0d9d5;
+  --teal-edge: #1f6b66;
+
+  --radius: 4px;
+  --radius-lg: 6px;
+  --lift: 0 6px 14px rgb(32 33 36 / 28%);
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --fast: 140ms;
+  --medium: 220ms;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

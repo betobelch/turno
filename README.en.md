@@ -97,7 +97,7 @@ The reference is the magnetic schedule board: thin lines, a board-like backgroun
 - **No axe violations** of WCAG 2.2 A and AA on 14 screens, in light and dark themes.
 - **105 kB initial load**, compressed, per the build report. Screens arrive on demand.
 - **Smooth dragging:** with 140 cells on screen, 95% of frames took up to 6.6 ms. The slowest took 82 ms. Measured once, in Edge, on an ordinary computer.
-- Tests caught mistakes a read-through would miss: overlapping blocked periods could be saved, and leaving the board before it loaded broke navigation.
+- Tests and hands-on browser checks caught mistakes a read-through would miss: overlapping blocked periods could be saved, and leaving the board before it loaded broke navigation.
 
 ## Running it
 

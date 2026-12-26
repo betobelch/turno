@@ -97,7 +97,7 @@ A referência é o quadro magnético de escala: linhas finas, fundo de lousa e u
 - **axe sem violações** WCAG 2.2 A e AA em 14 telas, nos temas claro e escuro.
 - **Carga inicial de 105 kB** comprimidos, segundo o relatório do build. As telas chegam sob demanda.
 - **Arraste fluido:** com 140 células na tela, 95% dos quadros saíram em até 6,6 ms. O mais lento levou 82 ms. Medido uma vez, no Edge, em um computador comum.
-- Os testes acharam erros que passariam na leitura: períodos bloqueados sobrepostos podiam ser salvos, e sair do quadro antes de ele carregar quebrava a navegação.
+- Os testes e o uso no navegador acharam erros que passariam na leitura: períodos bloqueados sobrepostos podiam ser salvos, e sair do quadro antes de ele carregar quebrava a navegação.
 
 ## Como rodar
 

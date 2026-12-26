@@ -60,7 +60,19 @@ docs/          OpenAPI contract
 tools/         color checker and local server for the build
 ```
 
-The domain knows nothing about Angular, and ESLint keeps it that way. Screens only talk to an HTTP client. Today an interceptor answers, checking role, week status and rules as a server would. The contract is in [docs/openapi.yaml](docs/openapi.yaml), and a test compares its routes and fields with the simulator's. To connect a real back end, remove `mockApiInterceptor`.
+The domain knows nothing about Angular, and ESLint keeps it that way. Screens only talk to an HTTP client. In the demo an interceptor answers, checking role, week status and rules as a server would. The contract is in [docs/openapi.yaml](docs/openapi.yaml), and a test compares its routes and fields with the simulator's.
+
+### Real server
+
+[Turno API](https://github.com/betobelch/turno-api), in Java and Spring Boot, follows the same contract. With it running at `http://localhost:8080`:
+
+```bash
+npm run start:api
+```
+
+The command swaps `environment.ts` for `environment.api.ts`, which turns `useMockApi` off and sets `apiUrl`. Sign-in then asks for email and password, an expired token is renewed on its own, and the server confirms each rule while you drag. If two people edit the same week, the second one is told and nothing is silently lost.
+
+To deploy this way, add the API address to `connect-src` in `public/_headers`.
 
 ### Rule engine
 
@@ -95,9 +107,9 @@ The reference is the magnetic schedule board: thin lines, a board-like backgroun
 ## Results
 
 - **The whole path works in the browser:** build the week, see the conflict, fix it, publish, offer a shift, accept and approve.
-- **90** unit and component tests and **33** browser tests.
+- **96** unit and component tests and **33** browser tests, plus **5** against the real server.
 - **No axe violations** of WCAG 2.2 A and AA on 14 screens, in light and dark themes.
-- **105 kB initial load**, compressed, per the build report. Screens arrive on demand.
+- **107 kB initial load**, compressed, per the build report. Screens arrive on demand.
 - **Smooth dragging:** with 140 cells on screen, 95% of frames took up to 6.6 ms. The slowest took 82 ms. Measured once, in Edge, on an ordinary computer.
 - Tests and hands-on browser checks caught mistakes a read-through would miss: overlapping blocked periods could be saved, and leaving the board before it loaded broke navigation.
 
@@ -113,6 +125,7 @@ npm run e2e        # build and browser tests
 npm run lint
 npm run typecheck
 npm run cores      # magnet contrast and color blindness
+npm run start:api  # with Turno API at http://localhost:8080
 ```
 
 The first time, `npx playwright install chromium` downloads the test browser. If Edge is installed, `PW_CHANNEL=msedge` skips that step.
@@ -135,14 +148,14 @@ The build is static, in `dist/turno/browser`, and routes must fall back to `inde
 
 ## Limitations
 
-- **There is no server.** The session is a demo with no real security, and data lives in a single browser.
+- **The published demo has no server.** Its session offers no real security, and data lives in a single browser.
 - Dates and times have no time zone, and daylight saving changes are not considered.
 - Night hours count clock time, without Brazil's reduced night hour and without deducting the break.
 - A closed week cannot be reopened.
 - In English, stored names (shifts, posts, roles) stay in Portuguese.
 - Browser tests only run in Chromium-based browsers. Firefox and Safari are untested.
 
-**Next versions:** NestJS back end, notifications, automatic scheduling and a mobile app.
+**Next versions:** notifications, automatic scheduling and a mobile app.
 
 ## License
 

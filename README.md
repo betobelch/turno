@@ -60,7 +60,19 @@ docs/          contrato OpenAPI
 tools/         verificador de cores e servidor local do build
 ```
 
-O domínio não conhece o Angular, e o ESLint impede que passe a conhecer. As telas falam só com um cliente HTTP. Quem responde hoje é um interceptor, que confere perfil, situação da semana e regras como um servidor faria. O contrato está em [docs/openapi.yaml](docs/openapi.yaml), e um teste compara as rotas e os campos dele com os do simulador. Para ligar um back-end real, remova o `mockApiInterceptor`.
+O domínio não conhece o Angular, e o ESLint impede que passe a conhecer. As telas falam só com um cliente HTTP. Na demonstração, quem responde é um interceptor, que confere perfil, situação da semana e regras como um servidor faria. O contrato está em [docs/openapi.yaml](docs/openapi.yaml), e um teste compara as rotas e os campos dele com os do simulador.
+
+### Servidor real
+
+A [Turno API](https://github.com/betobelch/turno-api), em Java e Spring Boot, segue o mesmo contrato. Com ela no ar em `http://localhost:8080`:
+
+```bash
+npm run start:api
+```
+
+O comando troca o `environment.ts` pelo `environment.api.ts`, que desliga `useMockApi` e define a `apiUrl`. A entrada passa a pedir e-mail e senha, o token vencido é renovado sozinho e o servidor confirma cada regra durante o arraste. Se duas pessoas mexem na mesma semana, a segunda é avisada e nada se perde em silêncio.
+
+Para publicar assim, acrescente o endereço da API ao `connect-src` em `public/_headers`.
 
 ### Motor de regras
 
@@ -95,9 +107,9 @@ A referência é o quadro magnético de escala: linhas finas, fundo de lousa e u
 ## Resultado
 
 - **O caminho inteiro funciona no navegador:** montar a semana, ver o conflito, corrigir, publicar, oferecer um turno, aceitar e aprovar.
-- **90 testes** unitários e de componentes e **33** no navegador.
+- **96 testes** unitários e de componentes e **33** no navegador, mais **5** com o servidor real.
 - **axe sem violações** WCAG 2.2 A e AA em 14 telas, nos temas claro e escuro.
-- **Carga inicial de 105 kB** comprimidos, segundo o relatório do build. As telas chegam sob demanda.
+- **Carga inicial de 107 kB** comprimidos, segundo o relatório do build. As telas chegam sob demanda.
 - **Arraste fluido:** com 140 células na tela, 95% dos quadros saíram em até 6,6 ms. O mais lento levou 82 ms. Medido uma vez, no Edge, em um computador comum.
 - Os testes e o uso no navegador acharam erros que passariam na leitura: períodos bloqueados sobrepostos podiam ser salvos, e sair do quadro antes de ele carregar quebrava a navegação.
 
@@ -113,6 +125,7 @@ npm run e2e        # build e testes no navegador
 npm run lint
 npm run typecheck
 npm run cores      # contraste e daltonismo dos ímãs
+npm run start:api  # com a Turno API em http://localhost:8080
 ```
 
 Na primeira vez, `npx playwright install chromium` baixa o navegador dos testes. Com o Edge instalado, `PW_CHANNEL=msedge` dispensa esse passo.
@@ -135,14 +148,14 @@ O build é estático, em `dist/turno/browser`, e as rotas precisam cair em `inde
 
 ## Limitações
 
-- **Não há servidor.** A sessão é uma demonstração, sem segurança real, e os dados ficam em um navegador só.
+- **A demonstração publicada não tem servidor.** A sessão dela não oferece segurança real, e os dados ficam em um navegador só.
 - Datas e horas não têm fuso, e a mudança para o horário de verão não é considerada.
 - As horas noturnas contam o tempo de relógio, sem a hora noturna reduzida e sem descontar o intervalo.
 - Uma semana fechada não pode ser reaberta.
 - Em inglês, os nomes cadastrados (turnos, postos, cargos) continuam em português.
 - Os testes de navegador rodam só em navegadores Chromium. Firefox e Safari não foram testados.
 
-**Próximas versões:** back-end em NestJS, notificações, geração automática de escala e aplicativo móvel.
+**Próximas versões:** notificações, geração automática de escala e aplicativo móvel.
 
 ## Licença
 

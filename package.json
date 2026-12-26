@@ -9,7 +9,8 @@
     "typecheck": "ngc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit && tsc -p e2e/tsconfig.json --noEmit",
     "test": "ng test --no-watch",
     "test:watch": "ng test",
-    "e2e": "playwright test"
+    "e2e": "npm run build && playwright test",
+    "cores": "node tools/verificar-cores.mjs"
   },
   "private": true,
   "packageManager": "npm@11.16.0",
